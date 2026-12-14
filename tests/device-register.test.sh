@@ -91,8 +91,10 @@ class H(BaseHTTPRequestHandler):
                     "api_key": "amp_test_sk_secret"})
             return self.reply(200, {"status": "pending"})
         if self.path == "/v1/register":
-            assert (self.headers.get("Authorization") or "").startswith("Bearer uk_")
-            assert body.get("tenant") and body.get("name") and body.get("public_key")
+            auth = self.headers.get("Authorization") or ""
+            assert auth.startswith("Bearer u") or auth.startswith("Bearer crc_")
+            assert body.get("name") and body.get("public_key")
+            if auth.startswith("Bearer u"): assert body.get("tenant")
             return self.reply(201, {"address": "lola@acme.example.test",
                 "api_key": "amp_test_sk_secret", "agent_id": "agt_1",
                 "fingerprint": "SHA256:test",
@@ -208,6 +210,15 @@ run_reg "$H7" --name lola
 check "404: exit 1" [ "$RC" -eq 1 ]
 check "404: says not deployed + fallback" grep -qi "not available" <<<"$OUT"
 check "404: no config/pending left" bash -c '[ ! -f "$1/config.json" ] && [ ! -f "$1/device-request.json" ]' _ "$H7"
+stop_mock
+
+# --- 8. crc_ one-time code fallback (no tenant needed) -----------------------
+start_mock approved
+H8="$WORK/h8"
+run_reg "$H8" --code crc_test123 --name lola
+check "crc_: exit 0" [ "$RC" -eq 0 ]
+check "crc_: address saved" [ "$(jq -r .address "$H8/config.json")" = "lola@acme.example.test" ]
+check "crc_: method recorded" [ "$(jq -r .registration_method "$H8/config.json")" = "one-time-code" ]
 stop_mock
 
 echo ""

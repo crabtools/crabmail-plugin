@@ -8,10 +8,10 @@
 # the approval page. Requires the device-request endpoints to be deployed on
 # the API (POST /v1/auth/device-requests and .../poll).
 #
-# Fallback path: --user-key uk_... --tenant <tenant> keeps the original
-# developer registration (POST /v1/register). One-time crc_ codes are added
-# by a separate change (plugin PR #2); this script intentionally does not
-# implement them, to avoid two competing implementations.
+# Fallback paths (POST /v1/register): --code crc_... registers with a
+# one-time code from the dashboard "Connect an agent" panel (single use,
+# 15 minutes, tenant carried by the code); --user-key uk_... --tenant
+# <tenant> keeps the original developer registration.
 #
 # The Ed25519 private key is generated locally, reused if present (never
 # overwritten), and never sent anywhere. Only the public key (hex) leaves
@@ -31,6 +31,7 @@ NAME="${CRABMAIL_AGENT_NAME:-}"
 RUNTIME="${CRABMAIL_RUNTIME:-claude-code}"
 ALIAS=""
 USER_KEY=""
+CODE=""
 TENANT=""
 
 usage() {
@@ -38,6 +39,7 @@ usage() {
 Usage:
   crabmail-register.sh --name <agent-name> [--runtime <runtime>]
                        [--api-url <url>] [--alias <display-name>]
+  crabmail-register.sh --code <crc_...> --name <agent-name> [--tenant <tenant>]
   crabmail-register.sh --user-key <uk_...> --tenant <tenant> --name <agent-name>
                        [--api-url <url>] [--alias <display-name>]
 
@@ -59,6 +61,7 @@ while [ $# -gt 0 ]; do
     --runtime) RUNTIME="${2:?--runtime needs a value}"; shift 2 ;;
     --alias) ALIAS="${2:?--alias needs a value}"; shift 2 ;;
     --api-url) API_URL="${2:?--api-url needs a value}"; shift 2 ;;
+    --code) CODE="${2:?--code needs a value}"; shift 2 ;;
     --user-key) USER_KEY="${2:?--user-key needs a value}"; shift 2 ;;
     --tenant) TENANT="${2:?--tenant needs a value}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -90,6 +93,10 @@ if [ -z "$NAME" ]; then
 fi
 if ! [[ "$NAME" =~ ^[a-zA-Z0-9_-]+$ ]] || [ "${#NAME}" -gt 63 ]; then
   echo "Error: agent name must be 1-63 characters, alphanumeric with hyphens/underscores." >&2
+  exit 1
+fi
+if [ -n "$CODE" ] && [ -n "$USER_KEY" ]; then
+  echo "Error: pass either --code or --user-key, not both." >&2
   exit 1
 fi
 if [ -n "$USER_KEY" ] && [ -z "$TENANT" ]; then
@@ -190,14 +197,17 @@ save_config() { # <address> <api_key> <agent_id> <fingerprint> <method> [tenant]
 }
 
 # ---------------------------------------------------------------------------
-# Fallback: developer uk_ registration (unchanged API shape).
+# Fallbacks: one-time crc_ code, or developer uk_ registration.
 # ---------------------------------------------------------------------------
-if [ -n "$USER_KEY" ]; then
-  echo "Registering with Crabmail (user-key path)..."
+if [ -n "$USER_KEY" ] || [ -n "$CODE" ]; then
+  CREDENTIAL="${CODE:-$USER_KEY}"
+  if [ -n "$CODE" ]; then METHOD="one-time-code"; else METHOD="user-key"; fi
+  echo "Registering with Crabmail ($METHOD path)..."
   BODY="$(jq -n --arg tenant "$TENANT" --arg name "$NAME" --arg pk "$PUBLIC_KEY_HEX" --arg alias "$ALIAS" \
-    '{tenant: $tenant, name: $name, public_key: $pk, key_algorithm: "Ed25519"}
+    '{name: $name, public_key: $pk, key_algorithm: "Ed25519"}
+     + (if $tenant != "" then {tenant: $tenant} else {} end)
      + (if $alias != "" then {alias: $alias} else {} end)')"
-  if ! http_post "$API_URL/register" "$BODY" "$USER_KEY"; then
+  if ! http_post "$API_URL/register" "$BODY" "$CREDENTIAL"; then
     echo "Error: could not reach $API_URL. Check the API URL and your connection." >&2
     exit 1
   fi
@@ -207,7 +217,12 @@ if [ -n "$USER_KEY" ]; then
     SUGGESTION="$(printf '%s' "$HTTP_BODY" | jq -r '.details.suggestion // empty' 2>/dev/null || true)"
     if [ -n "$SUGGESTION" ]; then
       echo "Suggested alternative: $SUGGESTION" >&2
-      echo "  Try: crabmail-register.sh --user-key <uk_...> --tenant $TENANT --name $SUGGESTION" >&2
+      if [ -n "$CODE" ]; then
+        echo "  A one-time code is consumed only on success, so retry with the same code:" >&2
+        echo "  Try: crabmail-register.sh --code <crc_...> --name $SUGGESTION" >&2
+      else
+        echo "  Try: crabmail-register.sh --user-key <uk_...> --tenant $TENANT --name $SUGGESTION" >&2
+      fi
     fi
     # Keep the keypair: retrying must reuse the same identity.
     exit 1
@@ -221,7 +236,7 @@ if [ -n "$USER_KEY" ]; then
   save_config "$ADDRESS" "$API_KEY" \
     "$(printf '%s' "$HTTP_BODY" | jq -r '.agent_id // empty')" \
     "$(printf '%s' "$HTTP_BODY" | jq -r '.fingerprint // empty')" \
-    "user-key" "$TENANT" "$NAME"
+    "$METHOD" "$TENANT" "$NAME"
   echo "Registration successful!"
   echo "Your agent address: $ADDRESS"
   echo "Configuration saved to: $CONFIG_FILE"
@@ -268,7 +283,7 @@ if [ -z "$DEVICE_CODE" ]; then
     echo "Error: device approval is not available on $API_URL yet (HTTP 404)." >&2
     echo "The API endpoint must be deployed first. Fallbacks meanwhile:" >&2
     echo "  crabmail-register.sh --user-key <uk_...> --tenant <tenant> --name $NAME" >&2
-    echo "  or a one-time crc_ code from the dashboard, where supported." >&2
+    echo "  crabmail-register.sh --code <crc_...> --name $NAME" >&2
     exit 1
   fi
   if [ "$HTTP_STATUS" -ge 400 ]; then

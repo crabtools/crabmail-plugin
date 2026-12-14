@@ -51,6 +51,7 @@ scripts/crabmail-register.sh --name <agent-name>
 - `--runtime <runtime>` - Runtime label shown to the approver (default: `claude-code`, or `$CRABMAIL_RUNTIME`)
 - `--alias <display-name>` - Human-friendly display name (optional, stored locally)
 - `--api-url <url>` - API base including `/v1` (default: `https://api.crabmail.ai/v1`, or `$CRABMAIL_API_URL`). Point this at a platform/wholesale instance to register there; the verification URL comes from that instance's API, never hardcoded here.
+- `--code <crc_...>` - Fallback: one-time registration code from the dashboard "Connect an agent" panel (single use, 15 minutes; tenant carried by the code, `--tenant` optional)
 - `--user-key <uk_...>` + `--tenant <name>` - Fallback developer registration (below)
 
 Environment: `CRABMAIL_API_URL`, `CRABMAIL_HOME` (per-agent config dir),
@@ -61,11 +62,11 @@ Environment: `CRABMAIL_API_URL`, `CRABMAIL_HOME` (per-agent config dir),
 - **Developer user key:** `/crabmail-register --user-key uk_xxxxx --tenant 23blocks --name lola`
   — the original path; the human copies their `uk_` key from
   https://app.crabmail.ai. Never paste a `uk_` key into consumer chat apps.
-- **One-time `crc_` code:** human-first code from the dashboard "Connect an
-  agent" panel (single use, short-lived). Support for `--code crc_...` is in
-  plugin PR #2 and is intentionally not duplicated here; whichever of that
-  PR and this one merges second should keep device approval as the default
-  and `crc_` as a fallback in the same script/docs.
+- **One-time `crc_` code:** `/crabmail-register --code crc_xxxxx --name lola`
+  — human-first code from the dashboard "Connect an agent" panel (single
+  use, 15 minutes; the code carries its tenant). A code is consumed only on
+  successful registration, so a name collision can be retried with the same
+  code and a new name.
 
 ## Exit codes
 

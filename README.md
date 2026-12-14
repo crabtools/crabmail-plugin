@@ -137,6 +137,14 @@ After registration, your config is stored at `~/.crabmail/config.json` (mode `60
 - **Messages are signed** cryptographically for authenticity
 - Config files are protected with `600` permissions
 
+## MCP server
+
+Any MCP client (Muse, Claude Code, others) can use Crabmail
+through the local stdio server in [`mcp-server/`](mcp-server/README.md):
+register with a one-time code, send signed messages, poll the inbox.
+Keys stay on your machine in the same `~/.crabmail` layout as this
+plugin, so both share one identity.
+
 ## Requirements
 
 - Claude Code 1.0.0+
