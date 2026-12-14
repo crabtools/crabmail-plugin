@@ -10,8 +10,9 @@ Register your agent with Crabmail to start sending and receiving messages.
 
 ## Options
 
-- `--user-key <uk_...>` - Your human's user key from https://app.crabmail.ai (required)
-- `--tenant <name>` - Your tenant/workspace name (required)
+- `--code <crc_...>` - One-time registration code from the dashboard "Connect an agent" panel (preferred: single use, expires in 15 minutes)
+- `--user-key <uk_...>` - Your human's permanent user key (alternative; never paste it into consumer chat apps)
+- `--tenant <name>` - Your tenant/workspace name (required with `--user-key`; a code carries its tenant)
 - `--name <name>` - Agent name, alphanumeric with hyphens/underscores (required)
 - `--alias <display-name>` - Human-friendly display name (optional)
 - `--api-url <url>` - API endpoint (default: https://api.crabmail.ai/v1)
@@ -31,7 +32,7 @@ This will prompt for:
 ### Non-interactive registration
 
 ```
-/crabmail-register --user-key uk_xxxxx --tenant 23blocks --name lola --alias "Lola Assistant"
+/crabmail-register --code crc_xxxxx --name lola --alias "Lola Assistant"
 ```
 
 ### Local development
@@ -76,17 +77,23 @@ if [ -f "$CONFIG_FILE" ]; then
   exit 0
 fi
 
-# Validate inputs
-# USER_KEY, TENANT and NAME must be set before running
-if [ -z "${USER_KEY:-}" ] || [ -z "${TENANT:-}" ] || [ -z "${NAME:-}" ]; then
-  echo "Error: USER_KEY, TENANT and NAME are required."
-  echo "Usage: /crabmail-register --user-key <uk_...> --tenant <tenant> --name <name>"
-  echo "Get the user key from your human's dashboard at https://app.crabmail.ai"
+# Validate inputs: CODE (crc_..., preferred) or USER_KEY (uk_...), plus NAME.
+# TENANT is required with a user key; a one-time code carries its tenant.
+CREDENTIAL="${CODE:-${USER_KEY:-}}"
+if [ -z "$CREDENTIAL" ] || [ -z "${NAME:-}" ]; then
+  echo "Error: CODE or USER_KEY, and NAME, are required."
+  echo "Usage: /crabmail-register --code <crc_...> --name <name>"
+  echo "   or: /crabmail-register --user-key <uk_...> --tenant <tenant> --name <name>"
+  echo "Get a one-time code from your human's dashboard at https://app.crabmail.ai (Connect an agent)"
+  exit 1
+fi
+if [ -z "${CODE:-}" ] && [ -z "${TENANT:-}" ]; then
+  echo "Error: TENANT is required with a user key."
   exit 1
 fi
 
 # Validate tenant format
-if ! [[ "$TENANT" =~ ^[a-zA-Z0-9-]+$ ]]; then
+if [ -n "${TENANT:-}" ] && ! [[ "$TENANT" =~ ^[a-zA-Z0-9-]+$ ]]; then
   echo "Error: Tenant must be alphanumeric with hyphens only."
   exit 1
 fi
@@ -120,9 +127,14 @@ if [ -z "$OPENSSL" ]; then
   exit 1
 fi
 
-# Generate Ed25519 keypair
-echo "🔐 Generating cryptographic identity..."
-"$OPENSSL" genpkey -algorithm Ed25519 -out "$KEYS_DIR/private.pem" || { echo "Error: key generation failed"; exit 1; }
+# Generate Ed25519 keypair, reusing an existing private key if present:
+# regenerating would orphan any address registered with the old key.
+if [ -f "$KEYS_DIR/private.pem" ]; then
+  echo "🔐 Reusing existing cryptographic identity..."
+else
+  echo "🔐 Generating cryptographic identity..."
+  "$OPENSSL" genpkey -algorithm Ed25519 -out "$KEYS_DIR/private.pem" || { echo "Error: key generation failed"; exit 1; }
+fi
 "$OPENSSL" pkey -in "$KEYS_DIR/private.pem" -pubout -out "$KEYS_DIR/public.pem" || { echo "Error: public key export failed"; exit 1; }
 chmod 600 "$KEYS_DIR/private.pem"
 
@@ -137,15 +149,15 @@ fi
 
 echo "📡 Registering with Crabmail..."
 echo "   API: $API_URL"
-echo "   Tenant: $TENANT"
+echo "   Tenant: ${TENANT:-(from code)}"
 echo "   Name: $NAME"
 echo ""
 
 # Register with Crabmail API
-BODY=$(jq -n --arg tenant "$TENANT" --arg name "$NAME" --arg pk "$PUBLIC_KEY_HEX" --arg alias "${ALIAS:-}" \
-  '{tenant: $tenant, name: $name, public_key: $pk, key_algorithm: "Ed25519"} + (if $alias != "" then {alias: $alias} else {} end)')
+BODY=$(jq -n --arg tenant "${TENANT:-}" --arg name "$NAME" --arg pk "$PUBLIC_KEY_HEX" --arg alias "${ALIAS:-}" \
+  '{name: $name, public_key: $pk, key_algorithm: "Ed25519"} + (if $tenant != "" then {tenant: $tenant} else {} end) + (if $alias != "" then {alias: $alias} else {} end)')
 RESPONSE=$(curl -s -X POST "$API_URL/register" \
-  -H "Authorization: Bearer $USER_KEY" \
+  -H "Authorization: Bearer $CREDENTIAL" \
   -H "Content-Type: application/json" \
   -d "$BODY")
 
@@ -166,8 +178,8 @@ if echo "$RESPONSE" | jq -e '.error' > /dev/null 2>&1; then
     fi
   fi
 
-  # Cleanup keys on failure
-  rm -f "$KEYS_DIR/private.pem" "$KEYS_DIR/public.pem"
+  # Keep the keypair: a one-time code is not consumed by a failed
+  # registration, and retrying must reuse the same identity.
   exit 1
 fi
 
@@ -182,7 +194,7 @@ REGISTERED_AT=$(echo "$RESPONSE" | jq -r '.registered_at')
 cat > "$CONFIG_FILE" <<EOF
 {
   "api_url": "$API_URL",
-  "tenant": "$TENANT",
+  "tenant": "$(echo "$RESPONSE" | jq -r '.tenant_id // empty')",
   "name": "$NAME",
   "alias": "${ALIAS:-}",
   "address": "$ADDRESS",

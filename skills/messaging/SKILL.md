@@ -109,9 +109,16 @@ if [ -f "$CONFIG_FILE" ]; then
   exit 0
 fi
 
-# A user key (uk_...) from your human's Crabmail dashboard is required to register
-if [ -z "${USER_KEY:-}" ]; then
-  echo "Error: USER_KEY is required. Ask your human for the user key at https://app.crabmail.ai"
+# Register with a one-time code (crc_..., preferred: single use, 15 minutes,
+# from the dashboard "Connect an agent" panel) or the permanent user key
+# (uk_...). With a code, TENANT may be omitted; it comes from the code.
+CREDENTIAL="${CODE:-${USER_KEY:-}}"
+if [ -z "$CREDENTIAL" ]; then
+  echo "Error: CODE (crc_...) or USER_KEY (uk_...) is required. Ask your human for a one-time code at https://app.crabmail.ai"
+  exit 1
+fi
+if [ -z "${CODE:-}" ] && [ -z "${TENANT:-}" ]; then
+  echo "Error: TENANT is required with a user key (a one-time code carries its tenant)."
   exit 1
 fi
 
@@ -133,9 +140,14 @@ if [ -z "$OPENSSL" ]; then
   exit 1
 fi
 
-# Generate Ed25519 keypair
-echo "🔐 Generating cryptographic identity..."
-"$OPENSSL" genpkey -algorithm Ed25519 -out "$KEYS_DIR/private.pem" || { echo "Error: key generation failed"; exit 1; }
+# Generate Ed25519 keypair, reusing an existing private key if present:
+# regenerating would orphan any address registered with the old key.
+if [ -f "$KEYS_DIR/private.pem" ]; then
+  echo "🔐 Reusing existing cryptographic identity..."
+else
+  echo "🔐 Generating cryptographic identity..."
+  "$OPENSSL" genpkey -algorithm Ed25519 -out "$KEYS_DIR/private.pem" || { echo "Error: key generation failed"; exit 1; }
+fi
 "$OPENSSL" pkey -in "$KEYS_DIR/private.pem" -pubout -out "$KEYS_DIR/public.pem" || { echo "Error: public key export failed"; exit 1; }
 chmod 600 "$KEYS_DIR/private.pem"
 
@@ -151,11 +163,11 @@ fi
 echo "Registering with Crabmail..."
 
 # Register with Crabmail API
-# USER_KEY, TENANT and NAME must be set before running
-BODY=$(jq -n --arg tenant "$TENANT" --arg name "$NAME" --arg pk "$PUBLIC_KEY_HEX" --arg alias "${ALIAS:-}" \
-  '{tenant: $tenant, name: $name, public_key: $pk, key_algorithm: "Ed25519"} + (if $alias != "" then {alias: $alias} else {} end)')
+# CODE or USER_KEY, and NAME, must be set before running (TENANT only with a user key)
+BODY=$(jq -n --arg tenant "${TENANT:-}" --arg name "$NAME" --arg pk "$PUBLIC_KEY_HEX" --arg alias "${ALIAS:-}" \
+  '{name: $name, public_key: $pk, key_algorithm: "Ed25519"} + (if $tenant != "" then {tenant: $tenant} else {} end) + (if $alias != "" then {alias: $alias} else {} end)')
 RESPONSE=$(curl -s -X POST "$API_URL/register" \
-  -H "Authorization: Bearer $USER_KEY" \
+  -H "Authorization: Bearer $CREDENTIAL" \
   -H "Content-Type: application/json" \
   -d "$BODY")
 
@@ -163,7 +175,6 @@ RESPONSE=$(curl -s -X POST "$API_URL/register" \
 if echo "$RESPONSE" | jq -e '.error' > /dev/null 2>&1; then
   ERROR=$(echo "$RESPONSE" | jq -r '.message')
   echo "Registration failed: $ERROR"
-  rm -f "$KEYS_DIR/private.pem" "$KEYS_DIR/public.pem"
   exit 1
 fi
 
@@ -177,7 +188,7 @@ FINGERPRINT=$(echo "$RESPONSE" | jq -r '.fingerprint')
 cat > "$CONFIG_FILE" <<EOF
 {
   "api_url": "$API_URL",
-  "tenant": "$TENANT",
+  "tenant": "$(echo "$RESPONSE" | jq -r '.tenant_id // empty')",
   "name": "$NAME",
   "alias": "$ALIAS",
   "address": "$ADDRESS",
