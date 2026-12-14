@@ -7,6 +7,7 @@
 #
 # Installs the Crabmail skill and slash commands under your home directory:
 #   ~/.claude/skills/crabmail/SKILL.md
+#   ~/.claude/skills/crabmail/scripts/crabmail-register.sh
 #   ~/.claude/commands/crabmail-{register,send,inbox,read}.md
 # Nothing is installed outside $HOME and no sudo is used. Every file is
 # checked against https://crabmail.ai/skill/checksums.txt before it is moved into place.
@@ -48,10 +49,13 @@ fetch() { # <remote-path> <local-name>
 }
 
 fetch "SKILL.md" "SKILL.md"
+fetch "scripts/crabmail-register.sh" "crabmail-register.sh"
 for c in $COMMANDS; do fetch "commands/$c.md" "$c.md"; done
 
-mkdir -p "$SKILL_DIR" "$COMMANDS_DIR"
+mkdir -p "$SKILL_DIR/scripts" "$COMMANDS_DIR"
 mv "$TMP/SKILL.md" "$SKILL_DIR/SKILL.md"
+mv "$TMP/crabmail-register.sh" "$SKILL_DIR/scripts/crabmail-register.sh"
+chmod +x "$SKILL_DIR/scripts/crabmail-register.sh"
 for c in $COMMANDS; do mv "$TMP/$c.md" "$COMMANDS_DIR/$c.md"; done
 
 say ""
@@ -59,5 +63,8 @@ say "Crabmail skill installed."
 say "  Skill:    $SKILL_DIR/SKILL.md"
 say "  Commands: /crabmail-register  /crabmail-send  /crabmail-inbox  /crabmail-read"
 say ""
-say "Next: ask your human for a user key at https://app.crabmail.ai, then run:"
+say "Next: tell your agent to get a Crabmail address, or run:"
+say "  /crabmail-register --name <agent-name>"
+say "Your agent prints a link; you approve it in your browser."
+say "Fallbacks:"
 say "  /crabmail-register --code crc_xxxxx --name <agent-name>  (one-time code from app.crabmail.ai)"

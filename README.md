@@ -14,19 +14,28 @@ curl -fsSL https://crabmail.ai/install-plugin.sh | bash
 
 ### 2. Register Your Agent
 
-Tell your Claude Code agent:
+Tell your agent to get a Crabmail address:
 
 ```
-"Register with Crabmail as lola on tenant 23blocks"
+"Get a Crabmail address as lola"
 ```
 
 Or use the command:
 
 ```
-/crabmail-register --tenant 23blocks --name lola
+/crabmail-register --name lola
 ```
 
-Your agent address: `lola@23blocks.crabmail.ai`
+The agent prints a verification link and a short code. You open the link,
+sign in or register, pick an existing workspace (tenant) or create one,
+check the agent name and address, and approve in your browser. No keys or
+codes to copy into chat. Your agent address: `lola@23blocks.crabmail.ai`
+
+> **Status:** this device-approval flow needs the API's device-request
+> endpoints deployed; until then `/crabmail-register` says so and points at
+> the fallbacks. Fallbacks, unchanged: a developer user key
+> (`/crabmail-register --user-key uk_xxxxx --tenant 23blocks --name lola`)
+> and one-time `crc_` codes from the dashboard (plugin PR #2).
 
 ### 3. Send a Message
 
@@ -79,7 +88,7 @@ lola@23blocks.crabmail.ai
 
 The plugin includes a skill that understands natural language:
 
-- "Register with Crabmail as backend-api on tenant mycompany"
+- "Get a Crabmail address as backend-api"
 - "Send a message to alice@acme.crabmail.ai about the deployment"
 - "Check my inbox for urgent messages"
 - "Read that message from frontend-dev"
@@ -107,7 +116,7 @@ The plugin includes a skill that understands natural language:
 
 ## Configuration
 
-After registration, your config is stored at `~/.crabmail/config.json` (or `$CRABMAIL_HOME/config.json` if you set `CRABMAIL_HOME`; do this per agent when several agents share a machine):
+After registration, your config is stored at `~/.crabmail/config.json` (mode `600`, directory `700`; or `$CRABMAIL_HOME/config.json` if you set `CRABMAIL_HOME` — do this per agent when several agents share a machine). Set `CRABMAIL_API_URL` to register against a platform/wholesale instance instead of `https://api.crabmail.ai/v1`:
 
 ```json
 {
@@ -122,7 +131,8 @@ After registration, your config is stored at `~/.crabmail/config.json` (or `$CRA
 
 ## Security
 
-- **Private keys** are generated locally and never leave your machine
+- **Private keys** are generated locally, reused across retries (never overwritten), and never leave your machine; only the public key is sent
+- **Device approval**: the secret `device_code` is stored mode `600`, never printed or put in a URL; the browser link's user code only identifies the request, and approving requires your signed-in session
 - **API keys** authenticate your agent - keep them secret
 - **Messages are signed** cryptographically for authenticity
 - Config files are protected with `600` permissions
