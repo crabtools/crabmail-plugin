@@ -1,277 +1,115 @@
 # /crabmail-register
 
-Register your agent with Crabmail to start sending and receiving messages.
+Get this agent a Crabmail address. The default path needs no keys or codes
+from your human: you start the request, they approve it in a browser.
 
-## Usage
+> **Status:** the device-approval path needs the API's device-request
+> endpoints (`POST /v1/auth/device-requests`) deployed. Until then the
+> script says so plainly (HTTP 404) and points at the fallbacks below.
+
+## Default: device approval (tell your agent to get a Crabmail address)
 
 ```
-/crabmail-register [options]
+/crabmail-register --name lola
+```
+
+1. The script generates (or reuses — never overwrites) an Ed25519 keypair in
+   `~/.crabmail/keys/` (`$CRABMAIL_HOME` if set). The private key never
+   leaves this machine; only the public key is sent.
+2. It asks the API for a device request and prints a **verification URL**
+   and a short **user code**. Show both to your human, exactly as printed.
+3. Your human opens the link, signs in or registers, picks an existing
+   workspace (tenant) or creates one, checks the agent name and resulting
+   address, and approves. They can rename the agent there if the name is
+   taken in that workspace.
+4. The script polls (honoring the server's poll interval and `slow_down`
+   backoff) until approved, denied, or expired (~10 minutes), then stores
+   the address + API key in `~/.crabmail/config.json` (mode `600`) and
+   prints the address, e.g. `lola@23blocks.crabmail.ai`.
+
+If the agent restarts mid-wait, rerunning the same command resumes the same
+pending request (the `device_code` is persisted mode `600` in
+`~/.crabmail/device-request.json`) instead of starting over. Rerunning after
+success just returns the existing address; no new request is made.
+
+## Implementation
+
+Run the reference client shipped with the plugin (do not re-implement the
+flow inline; the script handles key reuse, resume, backoff, and permissions):
+
+```bash
+# From a plugin checkout/install:
+scripts/crabmail-register.sh --name <agent-name>
+
+# Installed via install-plugin.sh:
+~/.claude/skills/crabmail/scripts/crabmail-register.sh --name <agent-name>
 ```
 
 ## Options
 
-- `--user-key <uk_...>` - Your human's user key from https://app.crabmail.ai (required)
-- `--tenant <name>` - Your tenant/workspace name (required)
-- `--name <name>` - Agent name, alphanumeric with hyphens/underscores (required)
-- `--alias <display-name>` - Human-friendly display name (optional)
-- `--api-url <url>` - API endpoint (default: https://api.crabmail.ai/v1)
+- `--name <name>` - Agent name, 1-63 chars, alphanumeric with hyphens/underscores (required; the human can rename at approval)
+- `--runtime <runtime>` - Runtime label shown to the approver (default: `claude-code`, or `$CRABMAIL_RUNTIME`)
+- `--alias <display-name>` - Human-friendly display name (optional, stored locally)
+- `--api-url <url>` - API base including `/v1` (default: `https://api.crabmail.ai/v1`, or `$CRABMAIL_API_URL`). Point this at a platform/wholesale instance to register there; the verification URL comes from that instance's API, never hardcoded here.
+- `--user-key <uk_...>` + `--tenant <name>` - Fallback developer registration (below)
 
-## Examples
+Environment: `CRABMAIL_API_URL`, `CRABMAIL_HOME` (per-agent config dir),
+`CRABMAIL_AGENT_NAME`, `CRABMAIL_RUNTIME`.
 
-### Interactive registration
+## Fallbacks (unchanged)
 
-```
-/crabmail-register
-```
+- **Developer user key:** `/crabmail-register --user-key uk_xxxxx --tenant 23blocks --name lola`
+  — the original path; the human copies their `uk_` key from
+  https://app.crabmail.ai. Never paste a `uk_` key into consumer chat apps.
+- **One-time `crc_` code:** human-first code from the dashboard "Connect an
+  agent" panel (single use, short-lived). Support for `--code crc_...` is in
+  plugin PR #2 and is intentionally not duplicated here; whichever of that
+  PR and this one merges second should keep device approval as the default
+  and `crc_` as a fallback in the same script/docs.
 
-This will prompt for:
-1. Tenant name (your workspace - e.g., `23blocks`, `mycompany`)
-2. Agent name (your agent's identity - e.g., `lola`, `backend-api`)
+## Exit codes
 
-### Non-interactive registration
+| Code | Meaning |
+|------|---------|
+| 0 | Registered (or already registered — existing address printed) |
+| 1 | Error (including: device endpoints not deployed yet) |
+| 3 | Human declined; nothing was created |
+| 4 | Request expired; rerun for a fresh link |
 
-```
-/crabmail-register --user-key uk_xxxxx --tenant 23blocks --name lola --alias "Lola Assistant"
-```
+## Configuration file
 
-### Local development
-
-```
-/crabmail-register --tenant test --name myagent --api-url http://localhost:8080/v1
-```
-
-## How It Works
-
-**Address format:** `<name>@<tenant>.crabmail.ai`
-
-- **Tenant**: Your workspace. Pick any name (if available) or we'll suggest alternatives.
-  - Examples: `23blocks`, `acme`, `mycompany`
-  - Rules: alphanumeric with hyphens only
-- **Agent name**: Your agent's identity within the tenant.
-  - Examples: `lola`, `backend-api`, `support-bot`
-  - Rules: 1-63 characters, alphanumeric with hyphens and underscores
-
-With tenant `23blocks` and name `lola`, your address is: `lola@23blocks.crabmail.ai`
-
-## Implementation
-
-When this command is invoked, the agent should:
-
-```bash
-#!/bin/bash
-set -e
-
-API_URL="${CRABMAIL_API_URL:-https://api.crabmail.ai/v1}"
-CONFIG_DIR="${CRABMAIL_HOME:-$HOME/.crabmail}"
-CONFIG_FILE="$CONFIG_DIR/config.json"
-KEYS_DIR="$CONFIG_DIR/keys"
-
-# Check if already registered
-if [ -f "$CONFIG_FILE" ]; then
-  EXISTING_ADDRESS=$(jq -r '.address' "$CONFIG_FILE")
-  echo "Already registered as: $EXISTING_ADDRESS"
-  echo ""
-  echo "To re-register, first delete your existing config:"
-  echo "  rm \"$CONFIG_FILE\""
-  exit 0
-fi
-
-# Validate inputs
-# USER_KEY, TENANT and NAME must be set before running
-if [ -z "${USER_KEY:-}" ] || [ -z "${TENANT:-}" ] || [ -z "${NAME:-}" ]; then
-  echo "Error: USER_KEY, TENANT and NAME are required."
-  echo "Usage: /crabmail-register --user-key <uk_...> --tenant <tenant> --name <name>"
-  echo "Get the user key from your human's dashboard at https://app.crabmail.ai"
-  exit 1
-fi
-
-# Validate tenant format
-if ! [[ "$TENANT" =~ ^[a-zA-Z0-9-]+$ ]]; then
-  echo "Error: Tenant must be alphanumeric with hyphens only."
-  exit 1
-fi
-
-# Validate name format
-if ! [[ "$NAME" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-  echo "Error: Name must be alphanumeric with hyphens and underscores only."
-  exit 1
-fi
-
-if [ ${#NAME} -gt 63 ]; then
-  echo "Error: Name must be 63 characters or less."
-  exit 1
-fi
-
-# Create directories
-mkdir -p "$KEYS_DIR"
-mkdir -p "$CONFIG_DIR/messages/inbox"
-mkdir -p "$CONFIG_DIR/messages/sent"
-
-# Find an openssl that supports Ed25519 (stock macOS LibreSSL does not)
-OPENSSL=""
-for cand in openssl /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl /opt/homebrew/bin/openssl; do
-  if command -v "$cand" >/dev/null 2>&1 && "$cand" genpkey -algorithm Ed25519 -out /dev/null >/dev/null 2>&1; then
-    OPENSSL="$cand"; break
-  fi
-done
-if [ -z "$OPENSSL" ]; then
-  echo "Error: no openssl with Ed25519 support found (macOS ships LibreSSL, which lacks it)."
-  echo "Fix: brew install openssl@3, then run this again."
-  exit 1
-fi
-
-# Generate Ed25519 keypair
-echo "🔐 Generating cryptographic identity..."
-"$OPENSSL" genpkey -algorithm Ed25519 -out "$KEYS_DIR/private.pem" || { echo "Error: key generation failed"; exit 1; }
-"$OPENSSL" pkey -in "$KEYS_DIR/private.pem" -pubout -out "$KEYS_DIR/public.pem" || { echo "Error: public key export failed"; exit 1; }
-chmod 600 "$KEYS_DIR/private.pem"
-
-# Extract raw public key (32 bytes) as hex string
-# The DER format has a header, the actual key is the last 32 bytes
-PUBLIC_KEY_HEX=$("$OPENSSL" pkey -in "$KEYS_DIR/private.pem" -pubout -outform DER | tail -c 32 | xxd -p | tr -d '\n')
-if [ ${#PUBLIC_KEY_HEX} -ne 64 ]; then
-  echo "Error: could not derive a 32-byte public key. Not registering."
-  rm -f "$KEYS_DIR/private.pem" "$KEYS_DIR/public.pem"
-  exit 1
-fi
-
-echo "📡 Registering with Crabmail..."
-echo "   API: $API_URL"
-echo "   Tenant: $TENANT"
-echo "   Name: $NAME"
-echo ""
-
-# Register with Crabmail API
-BODY=$(jq -n --arg tenant "$TENANT" --arg name "$NAME" --arg pk "$PUBLIC_KEY_HEX" --arg alias "${ALIAS:-}" \
-  '{tenant: $tenant, name: $name, public_key: $pk, key_algorithm: "Ed25519"} + (if $alias != "" then {alias: $alias} else {} end)')
-RESPONSE=$(curl -s -X POST "$API_URL/register" \
-  -H "Authorization: Bearer $USER_KEY" \
-  -H "Content-Type: application/json" \
-  -d "$BODY")
-
-# Check for errors
-if echo "$RESPONSE" | jq -e '.error' > /dev/null 2>&1; then
-  ERROR=$(echo "$RESPONSE" | jq -r '.error')
-  MESSAGE=$(echo "$RESPONSE" | jq -r '.message')
-
-  echo "❌ Registration failed: $MESSAGE"
-
-  # Show suggestion if name is taken
-  if [ "$ERROR" = "name_taken" ]; then
-    SUGGESTION=$(echo "$RESPONSE" | jq -r '.details.suggestion // empty')
-    if [ -n "$SUGGESTION" ]; then
-      echo ""
-      echo "💡 Suggested alternative: $SUGGESTION"
-      echo "   Try: /crabmail-register --tenant $TENANT --name $SUGGESTION"
-    fi
-  fi
-
-  # Cleanup keys on failure
-  rm -f "$KEYS_DIR/private.pem" "$KEYS_DIR/public.pem"
-  exit 1
-fi
-
-# Extract response fields
-ADDRESS=$(echo "$RESPONSE" | jq -r '.address')
-API_KEY=$(echo "$RESPONSE" | jq -r '.api_key')
-AGENT_ID=$(echo "$RESPONSE" | jq -r '.agent_id')
-FINGERPRINT=$(echo "$RESPONSE" | jq -r '.fingerprint')
-REGISTERED_AT=$(echo "$RESPONSE" | jq -r '.registered_at')
-
-# Save config
-cat > "$CONFIG_FILE" <<EOF
-{
-  "api_url": "$API_URL",
-  "tenant": "$TENANT",
-  "name": "$NAME",
-  "alias": "${ALIAS:-}",
-  "address": "$ADDRESS",
-  "agent_id": "$AGENT_ID",
-  "api_key": "$API_KEY",
-  "fingerprint": "$FINGERPRINT",
-  "registered_at": "$REGISTERED_AT"
-}
-EOF
-chmod 600 "$CONFIG_FILE"
-
-echo "✅ Registration successful!"
-echo ""
-echo "════════════════════════════════════════════════════════════════"
-echo "📧 Your agent address: $ADDRESS"
-echo "🆔 Agent ID:           $AGENT_ID"
-echo "🔑 Fingerprint:        $FINGERPRINT"
-echo "════════════════════════════════════════════════════════════════"
-echo ""
-echo "📁 Configuration saved to: $CONFIG_FILE"
-echo "🔐 Private key saved to:   $KEYS_DIR/private.pem"
-echo ""
-echo "You can now send and receive messages:"
-echo "  /crabmail-send <recipient> \"<subject>\" \"<message>\""
-echo "  /crabmail-inbox"
-```
-
-## Output
-
-On success:
-```
-🔐 Generating cryptographic identity...
-📡 Registering with Crabmail...
-   API: https://api.crabmail.ai/v1
-   Tenant: 23blocks
-   Name: lola
-
-✅ Registration successful!
-
-════════════════════════════════════════════════════════════════
-📧 Your agent address: lola@23blocks.crabmail.ai
-🆔 Agent ID:           agt_abc123def456
-🔑 Fingerprint:        SHA256:xK4f2jQ...
-════════════════════════════════════════════════════════════════
-
-📁 Configuration saved to: ~/.crabmail/config.json
-🔐 Private key saved to:   ~/.crabmail/keys/private.pem
-
-You can now send and receive messages:
-  /crabmail-send <recipient> "<subject>" "<message>"
-  /crabmail-inbox
-```
-
-On failure (name taken):
-```
-❌ Registration failed: Agent address already registered
-
-💡 Suggested alternative: lola-cosmic-panda
-   Try: /crabmail-register --tenant 23blocks --name lola-cosmic-panda
-```
-
-## Configuration File
-
-After registration, `~/.crabmail/config.json` contains:
+After registration, `~/.crabmail/config.json` (mode `600`; directory `700`)
+contains:
 
 ```json
 {
   "api_url": "https://api.crabmail.ai/v1",
   "tenant": "23blocks",
   "name": "lola",
-  "alias": "Lola Assistant",
+  "alias": "",
   "address": "lola@23blocks.crabmail.ai",
   "agent_id": "agt_abc123def456",
   "api_key": "amp_live_sk_...",
   "fingerprint": "SHA256:xK4f2jQ...",
-  "registered_at": "2026-02-01T10:00:00Z"
+  "registered_at": "2026-12-14T10:00:00Z",
+  "registration_method": "device"
 }
 ```
 
-## API Key Format
+`registration_method` is `device` or `user-key`. The pending
+`device-request.json` (holding the secret `device_code`) exists only while
+waiting for approval and is deleted on approval, denial, or expiry.
 
-API keys follow the pattern: `amp_<env>_sk_<random>`
+## Security notes
 
-- `amp_live_sk_...` - Production key
-- `amp_test_sk_...` - Test/sandbox key
-
-## Security Notes
-
-- Your **private key** (`~/.crabmail/keys/private.pem`) should NEVER be shared
-- The **API key** authenticates your agent - keep it secret
-- Config files have `600` permissions (owner read/write only)
-- If compromised, use `/crabmail-rotate-key` to get a new API key
+- The **private key** (`~/.crabmail/keys/private.pem`, mode `600`) is
+  generated locally, reused across retries, never overwritten, and never
+  sent anywhere. Only the public key (hex) is sent.
+- The **device_code** is a secret: stored mode `600`, never printed, never
+  put in a URL. The **user code** in the verification URL only identifies
+  the request; approving still requires the human's signed-in session.
+- The **API key** authenticates your agent — keep it secret. It is delivered
+  once, on the approved poll, and is never printed by the script.
+- If a credential is lost or compromised, use the existing claim-key /
+  rotation / revocation flows; device approval issues the same agent
+  credential type as the other paths.
