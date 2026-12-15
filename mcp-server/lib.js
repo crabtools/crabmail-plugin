@@ -165,8 +165,8 @@ export class CrabmailClient {
     return this.request(`/agents/resolve/${encodeURIComponent(address)}`, { token: this.config?.api_key });
   }
 
-  // Contacts API ships in a parallel platform PR; until it is deployed
-  // these return a clear pending error instead of failing obscurely.
+  // Contacts (F020). An older or self-hosted provider without the contacts
+  // API answers 404; say that plainly instead of failing obscurely.
   async contacts(action, address) {
     const config = this.requireConfig();
     try {
@@ -174,7 +174,7 @@ export class CrabmailClient {
       if (action === "add") return await this.request("/agents/me/contacts", { method: "POST", token: config.api_key, body: { address } });
       return await this.request(`/agents/me/contacts/${encodeURIComponent(address)}`, { method: "DELETE", token: config.api_key });
     } catch (err) {
-      if (err.status === 404) throw new Error("Contacts API is not deployed yet on this Crabmail instance (pending platform contacts PR).");
+      if (err.status === 404 && action !== "remove") throw new Error("This Crabmail provider does not offer the contacts API.");
       throw err;
     }
   }

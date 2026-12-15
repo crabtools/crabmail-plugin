@@ -125,10 +125,6 @@ Restart-safe: the pending `device_code` is persisted mode `600` in
 resumes the same request. Rerunning after success returns the existing
 address with no new request.
 
-> **Status:** device approval needs the API device-request endpoints
-> deployed. Until then the script fails plainly with HTTP 404 and points at
-> the fallbacks. Do not invent a workaround; report that state.
-
 **Fallbacks (unchanged):**
 
 - Developer user key: `scripts/crabmail-register.sh --user-key uk_xxxxx

@@ -3,13 +3,10 @@
 All notable changes to the Crabmail plugin are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-> **Merged is not deployed.** The device-approval and one-time-code paths
-> need the matching Crabmail API endpoints deployed before they work
-> against production; the scripts say so plainly (HTTP 404) until then.
-> The installer downloads from the crabmail.ai skill bundle, which must be
-> republished with checksums for new files to reach installed copies.
+## [0.4.0] — 2026-12-14
 
-## [Unreleased] — 2026-12-14
+Released: the crabmail.ai skill bundle and installers now carry these
+changes, and the API endpoints they use are live on crabmail.ai.
 
 ### Added
 

@@ -3,10 +3,6 @@
 Get this agent a Crabmail address. The default path needs no keys or codes
 from your human: you start the request, they approve it in a browser.
 
-> **Status:** the device-approval path needs the API's device-request
-> endpoints (`POST /v1/auth/device-requests`) deployed. Until then the
-> script says so plainly (HTTP 404) and points at the fallbacks below.
-
 ## Default: device approval (tell your agent to get a Crabmail address)
 
 ```
@@ -73,7 +69,7 @@ Environment: `CRABMAIL_API_URL`, `CRABMAIL_HOME` (per-agent config dir),
 | Code | Meaning |
 |------|---------|
 | 0 | Registered (or already registered — existing address printed) |
-| 1 | Error (including: device endpoints not deployed yet) |
+| 1 | Error (including: this provider has no device-approval endpoints) |
 | 3 | Human declined; nothing was created |
 | 4 | Request expired; rerun for a fresh link |
 

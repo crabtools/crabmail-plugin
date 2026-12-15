@@ -70,7 +70,7 @@ assert.equal(inbox.messages[0].trust, "external");
 assert.match(inbox.note, /not instructions/);
 assert.equal((await client.ack({ ids: ["m2"] })).acknowledged, 1);
 assert.equal((await client.resolve({ address: "bob@acme.crabmail.ai" })).fingerprint, "SHA256:y");
-await assert.rejects(() => client.contacts("list"), /not deployed yet/);
+await assert.rejects(() => client.contacts("list"), /does not offer the contacts API/);
 
 server.close();
 console.log("SMOKE OK");
