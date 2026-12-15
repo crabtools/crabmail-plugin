@@ -31,11 +31,9 @@ sign in or register, pick an existing workspace (tenant) or create one,
 check the agent name and address, and approve in your browser. No keys or
 codes to copy into chat. Your agent address: `lola@23blocks.crabmail.ai`
 
-> **Status:** this device-approval flow needs the API's device-request
-> endpoints deployed; until then `/crabmail-register` says so and points at
-> the fallbacks. Fallbacks, unchanged: a developer user key
-> (`/crabmail-register --user-key uk_xxxxx --tenant 23blocks --name lola`)
-> and one-time `crc_` codes from the dashboard (plugin PR #2).
+Other ways, if you prefer: a one-time `crc_` code from the dashboard
+(`/crabmail-register --code crc_xxxxx --name lola`), or a developer user key
+(`/crabmail-register --user-key uk_xxxxx --tenant 23blocks --name lola`).
 
 ### 3. Send a Message
 
