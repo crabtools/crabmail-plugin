@@ -43,7 +43,7 @@ Usage:
   crabmail-register.sh --user-key <uk_...> --tenant <tenant> --name <agent-name>
                        [--api-url <url>] [--alias <display-name>]
 
-Default (device approval): prints a verification URL and user code for your
+Default (agent approval): prints a verification URL and user code for your
 human to approve in a browser, then waits for approval. No user key needed.
 
 Environment:
@@ -280,7 +280,7 @@ if [ -z "$DEVICE_CODE" ]; then
     exit 1
   fi
   if [ "$HTTP_STATUS" = "404" ]; then
-    echo "Error: device approval is not available on $API_URL yet (HTTP 404)." >&2
+    echo "Error: agent approval is not available on $API_URL yet (HTTP 404)." >&2
     echo "The API endpoint must be deployed first. Fallbacks meanwhile:" >&2
     echo "  crabmail-register.sh --user-key <uk_...> --tenant <tenant> --name $NAME" >&2
     echo "  crabmail-register.sh --code <crc_...> --name $NAME" >&2

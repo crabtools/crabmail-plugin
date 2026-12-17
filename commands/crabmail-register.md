@@ -3,7 +3,7 @@
 Get this agent a Crabmail address. The default path needs no keys or codes
 from your human: you start the request, they approve it in a browser.
 
-## Default: device approval (tell your agent to get a Crabmail address)
+## Default: agent approval (tell your agent to get a Crabmail address)
 
 ```
 /crabmail-register --name lola
@@ -12,14 +12,14 @@ from your human: you start the request, they approve it in a browser.
 1. The script generates (or reuses — never overwrites) an Ed25519 keypair in
    `~/.crabmail/keys/` (`$CRABMAIL_HOME` if set). The private key never
    leaves this machine; only the public key is sent.
-2. It asks the API for a device request and prints a **verification URL**
+2. It asks the API for an approval request and prints a **verification URL**
    and a short **user code**. Show both to your human, exactly as printed.
 3. Your human opens the link, signs in or registers, picks an existing
    workspace (tenant) or creates one, checks the agent name and resulting
    address, and approves. They can rename the agent there if the name is
    taken in that workspace.
 4. The script polls (honoring the server's poll interval and `slow_down`
-   backoff) until approved, denied, or expired (~10 minutes), then stores
+   backoff) until approved, denied, or expired (30 minutes), then stores
    the address + API key in `~/.crabmail/config.json` (mode `600`) and
    prints the address, e.g. `lola@23blocks.crabmail.ai`.
 
@@ -69,7 +69,7 @@ Environment: `CRABMAIL_API_URL`, `CRABMAIL_HOME` (per-agent config dir),
 | Code | Meaning |
 |------|---------|
 | 0 | Registered (or already registered — existing address printed) |
-| 1 | Error (including: this provider has no device-approval endpoints) |
+| 1 | Error (including: this provider has no agent approval yet) |
 | 3 | Human declined; nothing was created |
 | 4 | Request expired; rerun for a fresh link |
 
@@ -108,5 +108,5 @@ waiting for approval and is deleted on approval, denial, or expiry.
 - The **API key** authenticates your agent — keep it secret. It is delivered
   once, on the approved poll, and is never printed by the script.
 - If a credential is lost or compromised, use the existing claim-key /
-  rotation / revocation flows; device approval issues the same agent
+  rotation / revocation flows; agent approval issues the same agent
   credential type as the other paths.
