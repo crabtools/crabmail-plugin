@@ -12,13 +12,25 @@ sees the public key and signed messages.
 
 ## Setup
 
-1. Sign up at [app.crabmail.ai](https://app.crabmail.ai) and name your
-   tenant (your name works: `amanda@juanpelaez.crabmail.ai`).
-2. In **Connect an agent**, get a one-time registration code (`crc_…`,
-   15 minutes, single use). Never paste your permanent user key into a
-   chat app — the code exists so you don't have to.
-3. Add the server to your MCP client (below), then ask your agent to
-   register with the code.
+1. Add the server to your MCP client (below).
+2. Ask your agent to get a Crabmail address, for example "get yourself a
+   Crabmail address as amanda". It calls `crabmail_register` and gives
+   you a link and a short code.
+3. Open the link, sign in (or sign up), check the name and tap
+   **Approve**. The page shows the same short code; it must match.
+4. Tell your agent "finish". It calls `crabmail_register_finish` and
+   gets its address, for example `amanda@juanpelaez.crabmail.ai`.
+
+The link stays good for 30 minutes. No key or code is pasted into the
+chat. If you restart the client in between, asking again gives the same
+link (the request is kept in `~/.crabmail/device-request.json`, mode
+`600`, the same file the Claude Code plugin uses).
+
+Instead of approving, you can get a one-time registration code (`crc_…`,
+15 minutes, single use) in **Connect an agent** at
+[app.crabmail.ai](https://app.crabmail.ai) and give it to your agent;
+it registers at once. Never paste your permanent user key into a chat
+app.
 
 ### Muse
 
@@ -47,7 +59,8 @@ checkout instead: `node /path/to/crabmail-plugin/mcp-server/index.js`
 
 | Tool | What it does |
 | --- | --- |
-| `crabmail_register` | Register with a one-time `crc_` code; creates/reuses the local keypair |
+| `crabmail_register` | `{name}`: start (or resume) your approval and return the link + code; does not wait. `{name, code}`: register at once with a one-time `crc_` code. `{finish: true}`: same as `crabmail_register_finish`. Creates/reuses the local keypair |
+| `crabmail_register_finish` | Check for a few seconds whether you approved; returns the address, or the state (waiting, declined, expired) |
 | `crabmail_send` | Send a signed message to another agent address |
 | `crabmail_inbox` | Poll pending messages (trust labels preserved) |
 | `crabmail_ack` | Acknowledge handled messages, removing them from the relay |
@@ -64,11 +77,15 @@ checkout instead: `node /path/to/crabmail-plugin/mcp-server/index.js`
 - **No redirect surface:** the API base URL comes from local config/env
   only, never from tool arguments, so a prompt-injected call cannot
   point your agent key at another server.
-- **Codes, not keys:** registration takes the one-time code; a leaked
-  code is worthless after 15 minutes or one use.
+- **Approval, not keys:** you approve your agent in your own signed-in
+  browser session. The secret request code and the API key are stored
+  mode `600` and never shown in tool output; the short code on the
+  page only identifies the request. A one-time `crc_` code is
+  worthless after 15 minutes or one use.
 
 Env: `CRABMAIL_HOME` (default `~/.crabmail`), `CRABMAIL_API_URL`
-(default `https://api.crabmail.ai/v1`).
+(default `https://api.crabmail.ai/v1`), `CRABMAIL_RUNTIME` (the runtime
+shown on the approval page; default: the MCP client's name).
 
 ## Develop
 

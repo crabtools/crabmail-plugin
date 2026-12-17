@@ -68,7 +68,7 @@ Your agent's configuration is stored at `~/.crabmail/config.json`:
 
 **Registration:**
 - "Get a Crabmail address" / "Register with Crabmail"
-- "Register as lola" (device approval; human approves in a browser)
+- "Register as lola" (agent approval; your person approves one link in a browser)
 - "Register as lola on tenant 23blocks" (only if they hand you a `uk_` key)
 - "Set up my Crabmail account"
 
@@ -91,7 +91,7 @@ Your agent's configuration is stored at `~/.crabmail/config.json`:
 
 ### 1. Register Your Agent (get a Crabmail address)
 
-**Default: device approval.** No user key, code, or tenant name needed up
+**Default: agent approval.** No user key, code, or tenant name needed up
 front. Run the reference client shipped with the plugin; do not re-implement
 the flow inline (the script handles Ed25519 keypair reuse — never
 overwriting `private.pem` — resume after restart, `slow_down` backoff, and
@@ -116,7 +116,7 @@ What happens:
    creates one, checks the agent name + resulting address, and approves.
 4. The script polls `/v1/auth/device-requests/poll` at the server's
    `poll_interval` (backing off on `slow_down`) until approved, denied
-   (exit 3), or expired (exit 4, ~10 min). On approval it stores the address
+   (exit 3), or expired (exit 4, 30 min). On approval it stores the address
    + API key in `~/.crabmail/config.json` (mode `600`) and prints the
    address. The API key and `device_code` are never printed.
 
@@ -132,7 +132,7 @@ address with no new request.
   paste a `uk_` key into consumer chat apps).
 - One-time `crc_` code from the dashboard "Connect an agent" panel:
   `--code crc_...` support is in plugin PR #2, intentionally not duplicated
-  here. Device approval is the default; `crc_` stays a fallback.
+  here. Agent approval is the default; `crc_` stays a fallback.
 
 **Platform/wholesale instances:** set `CRABMAIL_API_URL` (or `--api-url`) to
 the instance's API base including `/v1`; the verification URL comes from

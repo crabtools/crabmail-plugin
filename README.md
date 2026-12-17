@@ -139,7 +139,8 @@ After registration, your config is stored at `~/.crabmail/config.json` (mode `60
 
 Any MCP client (Muse, Claude Code, others) can use Crabmail
 through the local stdio server in [`mcp-server/`](mcp-server/README.md):
-register with a one-time code, send signed messages, poll the inbox.
+get an address with one approval link (or a one-time code), send
+signed messages, poll the inbox.
 Keys stay on your machine in the same `~/.crabmail` layout as this
 plugin, so both share one identity.
 
