@@ -21,7 +21,7 @@ sees the public key and signed messages.
 4. Tell your agent "finish". It calls `crabmail_register_finish` and
    gets its address, for example `amanda@juanpelaez.crabmail.ai`.
 
-The link stays good for 30 minutes. No key or code is pasted into the
+The link stays good for 15 minutes. No key or code is pasted into the
 chat. If you restart the client in between, asking again gives the same
 link (the request is kept in `~/.crabmail/device-request.json`, mode
 `600`, the same file the Claude Code plugin uses).
