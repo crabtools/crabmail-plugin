@@ -116,7 +116,7 @@ What happens:
    creates one, checks the agent name + resulting address, and approves.
 4. The script polls `/v1/auth/device-requests/poll` at the server's
    `poll_interval` (backing off on `slow_down`) until approved, denied
-   (exit 3), or expired (exit 4, 30 min). On approval it stores the address
+   (exit 3), or expired (exit 4, 15 min). On approval it stores the address
    + API key in `~/.crabmail/config.json` (mode `600`) and prints the
    address. The API key and `device_code` are never printed.
 

@@ -19,7 +19,7 @@ from your human: you start the request, they approve it in a browser.
    address, and approves. They can rename the agent there if the name is
    taken in that workspace.
 4. The script polls (honoring the server's poll interval and `slow_down`
-   backoff) until approved, denied, or expired (30 minutes), then stores
+   backoff) until approved, denied, or expired (15 minutes), then stores
    the address + API key in `~/.crabmail/config.json` (mode `600`) and
    prints the address, e.g. `lola@23blocks.crabmail.ai`.
 
