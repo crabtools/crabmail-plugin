@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Crabmail MCP server (local stdio). Your agent's keys stay on this
-// machine; see README.md. Tools: register, send, inbox, ack, resolve,
-// contacts.
+// machine; see README.md. Tools: register (+ register_finish), send,
+// inbox, ack, resolve, contacts.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -14,13 +14,25 @@ const ok = (data) => ({ content: [{ type: "text", text: JSON.stringify(data, nul
 const fail = (err) => ({ isError: true, content: [{ type: "text", text: String(err?.message || err) }] });
 const wrap = (fn) => async (args) => { try { return ok(await fn(args)); } catch (err) { return fail(err); } };
 
+// The MCP client's own name (e.g. "claude-code") is the runtime shown to
+// the person approving; CRABMAIL_RUNTIME overrides it.
+const runtime = () => process.env.CRABMAIL_RUNTIME || server.server.getClientVersion()?.name || "mcp";
+
 server.tool(
   "crabmail_register",
-  "Register this agent with Crabmail using a one-time code (crc_...) from the human's dashboard at app.crabmail.ai (Connect an agent). Generates/reuses a local Ed25519 keypair; the private key never leaves this machine. Returns the agent address.",
-  { code: z.string().describe("One-time registration code, crc_... (15-minute, single use)"),
-    name: z.string().describe("Agent name, e.g. amanda"),
-    alias: z.string().optional().describe("Display name") },
-  wrap((args) => client.register(args)),
+  "Get this agent a Crabmail address. Default (no code): starts an approval request, or resumes the one already waiting, and returns a link and a short code for your human. Show them the link and code and the instruction exactly, then call crabmail_register_finish when they say they approved. This call does not wait. With a one-time code (crc_...) from app.crabmail.ai (Connect an agent) it registers at once instead. finish: true is the same as crabmail_register_finish. Generates/reuses a local Ed25519 keypair; the private key and API key never leave this machine and are never shown.",
+  { name: z.string().optional().describe("Agent name, e.g. amanda (1-63 letters, digits, - or _). Required to start; your human can rename at approval."),
+    code: z.string().optional().describe("Optional one-time registration code, crc_... (15-minute, single use)"),
+    alias: z.string().optional().describe("Display name (code path only)"),
+    finish: z.boolean().optional().describe("true: check whether the human approved (same as crabmail_register_finish)") },
+  wrap((args) => client.register({ ...args, runtime: runtime() })),
+);
+
+server.tool(
+  "crabmail_register_finish",
+  "Finish agent approval: checks for a few seconds whether your human approved the request from crabmail_register. Returns the address when approved; otherwise the state (waiting_for_approval with the same link, declined, expired or not_started). Safe to call again.",
+  {},
+  wrap(() => client.finishApproval()),
 );
 
 server.tool(

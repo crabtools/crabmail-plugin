@@ -3,6 +3,21 @@
 All notable changes to the Crabmail plugin are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **Agent approval in the MCP server:** `crabmail_register {name}` with no
+  code now starts (or resumes) an approval request and returns the link,
+  the short code to compare and a plain instruction, without waiting.
+  `crabmail_register_finish` (or `crabmail_register {finish: true}`)
+  checks for a few seconds and returns the address once approved, or the
+  state (waiting, declined, expired). It honors `slow_down`, shares
+  `~/.crabmail/device-request.json` and `config.json` with
+  `scripts/crabmail-register.sh`, and never shows the API key, the
+  secret request code or the private key. The one-time `crc_` code path
+  is unchanged.
+
 ## [0.4.0] — 2026-12-14
 
 Released: the crabmail.ai skill bundle and installers now carry these
