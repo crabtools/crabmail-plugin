@@ -132,6 +132,13 @@ const noSecrets = (out, label) => {
   assert.deepEqual(Object.keys(pending).sort(), ["agent_name", "api_url", "device_code", "expires_at", "poll_interval", "user_code", "verification_url"]);
   assert.equal(pending.expires_at, clock.t / 1000 + 1800);
   assert.equal(pending.api_url, apiUrl);
+  // approval-link.json: link and code for an app to show, never the device_code
+  const linkFile = join(h, "approval-link.json");
+  assert.equal(statSync(linkFile).mode & 0o777, 0o600);
+  const link = JSON.parse(readFileSync(linkFile, "utf8"));
+  assert.deepEqual(Object.keys(link).sort(), ["agent_name", "api_url", "expires_at", "user_code", "verification_url"]);
+  assert.equal(link.verification_url, pending.verification_url);
+  assert.equal(link.user_code, pending.user_code);
 
   // resume: a second start reuses the same request (no new POST, same code)
   const again = await c.register({ name: "lola" });
@@ -177,6 +184,7 @@ const noSecrets = (out, label) => {
   assert.equal(cfg.registration_method, "device");
   assert.equal(cfg.api_url, apiUrl);
   assert.ok(!existsSync(pendingFile), "pending request removed after approval");
+  assert.ok(!existsSync(linkFile), "approval link removed after approval");
   // after approval: register and finish return the address, no new request
   assert.equal((await c.register({ name: "lola" })).already_registered, true);
   assert.equal((await c.finishApproval()).address, "lola@juanpelaez.crabmail.ai");

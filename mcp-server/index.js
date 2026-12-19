@@ -8,7 +8,7 @@ import { z } from "zod";
 import { CrabmailClient } from "./lib.js";
 
 const client = new CrabmailClient();
-const server = new McpServer({ name: "crabmail", version: "0.1.0" });
+const server = new McpServer({ name: "crabmail", version: "0.5.0" });
 
 const ok = (data) => ({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: "text", text: String(err?.message || err) }] });

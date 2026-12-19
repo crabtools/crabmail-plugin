@@ -24,7 +24,9 @@ sees the public key and signed messages.
 The link stays good for 15 minutes. No key or code is pasted into the
 chat. If you restart the client in between, asking again gives the same
 link (the request is kept in `~/.crabmail/device-request.json`, mode
-`600`, the same file the Claude Code plugin uses).
+`600`, the same file the Claude Code plugin uses). While it waits, the
+link and code alone are also in `~/.crabmail/approval-link.json`, so an
+app on the same machine can show them as a card.
 
 Instead of approving, you can get a one-time registration code (`crc_…`,
 15 minutes, single use) in **Connect an agent** at

@@ -18,6 +18,7 @@ function paths(home) {
   return {
     config: join(home, "config.json"),
     pending: join(home, "device-request.json"),
+    approvalLink: join(home, "approval-link.json"),
     keysDir: join(home, "keys"),
     privateKey: join(home, "keys", "private.pem"),
     publicKey: join(home, "keys", "public.pem"),
@@ -56,10 +57,26 @@ export function loadPendingRequest(home) {
 
 function savePendingRequest(home, request) {
   writeSecretJson(paths(home).pending, request);
+  saveApprovalLink(home, request);
+}
+
+// approval-link.json: the link and code only, never the device_code, so an
+// app on the same machine can show them as a card instead of the person
+// reading a terminal. Shared with scripts/crabmail-register.sh; removed with
+// the pending request.
+function saveApprovalLink(home, request) {
+  writeSecretJson(paths(home).approvalLink, {
+    verification_url: request.verification_url,
+    user_code: request.user_code,
+    agent_name: request.agent_name,
+    api_url: request.api_url,
+    expires_at: request.expires_at,
+  });
 }
 
 function clearPendingRequest(home) {
   rmSync(paths(home).pending, { force: true });
+  rmSync(paths(home).approvalLink, { force: true });
 }
 
 export const AGENT_NAME_RE = /^[a-zA-Z0-9_-]{1,63}$/;
