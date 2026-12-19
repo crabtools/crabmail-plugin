@@ -25,7 +25,10 @@ from your human: you start the request, they approve it in a browser.
 
 If the agent restarts mid-wait, rerunning the same command resumes the same
 pending request (the `device_code` is persisted mode `600` in
-`~/.crabmail/device-request.json`) instead of starting over. Rerunning after
+`~/.crabmail/device-request.json`) instead of starting over. While it
+waits, `~/.crabmail/approval-link.json` (mode `600`) holds only the link,
+the code, the agent name, the API base and the expiry, never the
+`device_code`, so an app on the same machine can show the link as a card. Rerunning after
 success just returns the existing address; no new request is made.
 
 ## Implementation
@@ -93,9 +96,10 @@ contains:
 }
 ```
 
-`registration_method` is `device` or `user-key`. The pending
-`device-request.json` (holding the secret `device_code`) exists only while
-waiting for approval and is deleted on approval, denial, or expiry.
+`registration_method` is `device`, `one-time-code` or `user-key`. The
+pending `device-request.json` (holding the secret `device_code`) and
+`approval-link.json` exist only while waiting for approval and are deleted
+on approval, denial, or expiry.
 
 ## Security notes
 

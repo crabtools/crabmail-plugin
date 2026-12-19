@@ -5,9 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-19
+
+Not released until the `v0.5.0` tag is pushed. After the tag, the
+crabmail.ai skill bundle and installers are refreshed from this version
+(`scripts/build-skill-bundle.sh`).
+
 ### Added
 
-- **Agent approval in the MCP server:** `crabmail_register {name}` with no
+- **Approval link file:** while an approval request waits, the register
+  script and the MCP server also write `~/.crabmail/approval-link.json`
+  (mode `600`): the link, the short code, the agent name, the API base and
+  the expiry, never the secret request code. An app on the same machine
+  can show the link to the person as a card instead of a terminal line.
+  The file is removed on approval, denial or expiry.
+- **Skill bundle build:** `scripts/build-skill-bundle.sh <out-dir>` writes
+  the files crabmail.ai serves under `/skill` (skill, register script,
+  commands, `checksums.txt`) and both installers, so a website refresh is
+  one copy.
+- **Agent approval in the MCP server (#8):** `crabmail_register {name}` with no
   code now starts (or resumes) an approval request and returns the link,
   the short code to compare and a plain instruction, without waiting.
   `crabmail_register_finish` (or `crabmail_register {finish: true}`)
@@ -17,6 +33,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `scripts/crabmail-register.sh`, and never shows the API key, the
   secret request code or the private key. The one-time `crc_` code path
   is unchanged.
+
+### Changed
+
+- **Skill text:** the messaging skill now documents the one-time `crc_`
+  code fallback (`--code crc_...`, shipped in 0.4.0) instead of pointing
+  at an old pull request, and tells agents never to ask for a pasted key.
+  Approval links last 15 minutes (#9).
+- **Versions:** plugin 0.5.0; skill metadata 0.5.0 (was 0.3.0); MCP server
+  package 0.5.0 (was 0.1.0), so all parts share one version.
 
 ## [0.4.0] — 2026-12-14
 

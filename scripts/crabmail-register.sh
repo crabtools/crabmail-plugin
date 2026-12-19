@@ -26,6 +26,9 @@ API_URL="${CRABMAIL_API_URL:-https://api.crabmail.ai/v1}"
 CONFIG_DIR="${CRABMAIL_HOME:-$HOME/.crabmail}"
 CONFIG_FILE="$CONFIG_DIR/config.json"
 PENDING_FILE="$CONFIG_DIR/device-request.json"
+# Link and code only (never the device_code), for an app on this machine to
+# show as a card. Exists only while a request waits; shared with the MCP server.
+LINK_FILE="$CONFIG_DIR/approval-link.json"
 KEYS_DIR="$CONFIG_DIR/keys"
 NAME="${CRABMAIL_AGENT_NAME:-}"
 RUNTIME="${CRABMAIL_RUNTIME:-claude-code}"
@@ -246,6 +249,18 @@ fi
 # ---------------------------------------------------------------------------
 # Default: device approval.
 # ---------------------------------------------------------------------------
+clear_pending() { rm -f "$PENDING_FILE" "$LINK_FILE"; }
+
+write_link_file() {
+  jq -n --arg verification_url "$VERIFICATION_URL" --arg user_code "$USER_CODE" \
+    --arg agent_name "$NAME" --arg api_url "$API_URL" --argjson expires_at "$EXPIRES_AT" \
+    '{verification_url: $verification_url, user_code: $user_code,
+      agent_name: $agent_name, api_url: $api_url, expires_at: $expires_at}' \
+    > "$LINK_FILE.tmp"
+  chmod 600 "$LINK_FILE.tmp"
+  mv "$LINK_FILE.tmp" "$LINK_FILE"
+}
+
 DEVICE_CODE=""
 USER_CODE=""
 VERIFICATION_URL=""
@@ -267,7 +282,7 @@ if [ -f "$PENDING_FILE" ]; then
     EXPIRES_AT="$P_EXPIRES"
     echo "Resuming pending approval request."
   else
-    rm -f "$PENDING_FILE"
+    clear_pending
   fi
 fi
 
@@ -318,6 +333,7 @@ if [ -z "$DEVICE_CODE" ]; then
 fi
 
 case "$POLL_INTERVAL" in ''|*[!0-9]*) POLL_INTERVAL=5 ;; esac
+write_link_file
 
 echo ""
 echo "Ask your human to approve this agent:"
@@ -335,7 +351,7 @@ while :; do
   if ! http_post "$API_URL/auth/device-requests/poll" "$POLL_BODY"; then
     # Transient transport failure: keep polling until the request expires.
     if [ "$(date +%s)" -ge "$EXPIRES_AT" ]; then
-      rm -f "$PENDING_FILE"
+      clear_pending
       echo "Approval request expired. Run this again to get a new link." >&2
       exit 4
     fi
@@ -360,7 +376,7 @@ while :; do
   case "$STATUS" in
     pending)
       if [ "$(date +%s)" -ge "$EXPIRES_AT" ]; then
-        rm -f "$PENDING_FILE"
+        clear_pending
         echo "Approval request expired. Run this again to get a new link." >&2
         exit 4
       fi
@@ -376,7 +392,7 @@ while :; do
         "$(printf '%s' "$HTTP_BODY" | jq -r '.agent_id // empty')" \
         "$(printf '%s' "$HTTP_BODY" | jq -r '.fingerprint // empty')" \
         "device"
-      rm -f "$PENDING_FILE"
+      clear_pending
       echo ""
       echo "Approved! Your agent address: $ADDRESS"
       echo "Configuration saved to: $CONFIG_FILE"
@@ -384,13 +400,13 @@ while :; do
       exit 0
       ;;
     denied)
-      rm -f "$PENDING_FILE"
+      clear_pending
       echo "Approval was declined. Nothing was created." >&2
       echo "Run this again if your human wants a fresh link." >&2
       exit 3
       ;;
     expired)
-      rm -f "$PENDING_FILE"
+      clear_pending
       echo "Approval request expired. Run this again to get a new link." >&2
       exit 4
       ;;
@@ -399,7 +415,7 @@ while :; do
         # Generic server error (no enumeration): treat as expired/unknown
         # only at/after the deadline; before that, keep polling.
         if [ "$(date +%s)" -ge "$EXPIRES_AT" ]; then
-          rm -f "$PENDING_FILE"
+          clear_pending
           echo "Approval request expired. Run this again to get a new link." >&2
           exit 4
         fi

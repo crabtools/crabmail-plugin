@@ -136,6 +136,7 @@ check "approved: api_key never printed" bash -c '! grep -q amp_test_sk_secret <<
 check "approved: config address" [ "$(jq -r .address "$H1/config.json")" = "lola@acme.example.test" ]
 check "approved: config method device" [ "$(jq -r .registration_method "$H1/config.json")" = "device" ]
 check "approved: pending file removed" [ ! -f "$H1/device-request.json" ]
+check "approved: approval-link file removed" [ ! -f "$H1/approval-link.json" ]
 check "perms: home 700" [ "$(perm "$H1")" = "700" ]
 check "perms: keys 700" [ "$(perm "$H1/keys")" = "700" ]
 check "perms: private.pem 600" [ "$(perm "$H1/keys/private.pem")" = "600" ]
@@ -219,6 +220,20 @@ run_reg "$H8" --code crc_test123 --name lola
 check "crc_: exit 0" [ "$RC" -eq 0 ]
 check "crc_: address saved" [ "$(jq -r .address "$H8/config.json")" = "lola@acme.example.test" ]
 check "crc_: method recorded" [ "$(jq -r .registration_method "$H8/config.json")" = "one-time-code" ]
+stop_mock
+
+# --- 9. approval-link.json while waiting: link + code, never the device_code --
+start_mock waiting
+H9="$WORK/h9"
+CRABMAIL_HOME="$H9" CRABMAIL_API_URL="$API_URL" "$SCRIPT" --name lola >/dev/null 2>&1 &
+REG_PID=$!
+for _ in $(seq 1 50); do [ -f "$H9/approval-link.json" ] && break; sleep 0.1; done
+check "link file: written while waiting" [ -f "$H9/approval-link.json" ]
+check "link file: verification_url" [ "$(jq -r .verification_url "$H9/approval-link.json")" = "https://app.example.test/approve?code=ABCD-1234" ]
+check "link file: user_code" [ "$(jq -r .user_code "$H9/approval-link.json")" = "ABCD-1234" ]
+check "link file: no device_code" bash -c '! grep -q dev_secret_123 "$1"' _ "$H9/approval-link.json"
+check "link file: 600" [ "$(perm "$H9/approval-link.json")" = "600" ]
+kill "$REG_PID" 2>/dev/null; wait "$REG_PID" 2>/dev/null
 stop_mock
 
 echo ""
