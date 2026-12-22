@@ -1,6 +1,6 @@
 {
   "name": "@crabmail/mcp-server",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Crabmail for any MCP client: give your agent its own address, and let it send and receive signed messages and files. Keys stay on your machine.",
   "keywords": ["mcp", "mcp-server", "ai-agents", "agent-messaging", "crabmail", "amp", "inbox"],
   "homepage": "https://crabmail.ai",

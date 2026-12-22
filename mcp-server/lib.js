@@ -473,12 +473,23 @@ export class CrabmailClient {
         if (!put.ok) throw new Error(`Could not upload ${file.filename} (HTTP ${put.status}).`);
       });
       const id = encodeURIComponent(start.attachment_id);
-      const { scan_status } = await this.request(`/attachments/${id}/confirm`, { method: "POST", token });
-      if (scan_status === "rejected") throw new Error(`${file.filename} was refused: programs and scripts are not accepted, and the content must match the file type.`);
-      const a = await this.request(`/attachments/${id}`, { token });
+      const checked = await this.request(`/attachments/${id}/confirm`, { method: "POST", token });
+      const a = checked.scan_status === "rejected" ? checked : await this.scanned(id, file.filename);
+      if (a.scan_status === "rejected") throw new Error(`${file.filename} was refused: ${a.message || "programs and scripts are not accepted, and the content must match the file type"}. The message was not sent.`);
       out.push({ id: a.attachment_id, filename: a.filename, content_type: a.content_type, size: a.size, digest: a.digest, url: a.url, scan_status: a.scan_status, uploaded_at: a.uploaded_at, expires_at: a.expires_at });
     }
     return out;
+  }
+
+  // The attachment once the server has checked it: a virus scan can take a while.
+  async scanned(id, name) {
+    const token = this.requireConfig().api_key;
+    for (let waited = 0; ; waited += 3) {
+      const a = await this.request(`/attachments/${id}`, { token });
+      if (a.scan_status !== "pending") return a;
+      if (waited >= 60) throw new Error(`${name} is still being scanned for viruses. The message was not sent; try again in a few minutes.`);
+      await this.sleep(3000);
+    }
   }
 
   async findPending(id) {

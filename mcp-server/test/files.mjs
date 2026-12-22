@@ -24,6 +24,8 @@ let inbox = [];
 let dropRoutes = 0;
 let routeAnswers = []; // [status, body] to give instead, in order
 let refuse = false;
+let pendingReads = 0; // reads that still say pending, like a virus scan that takes a while
+let verdict; // what the scan says at the end; undefined = basic_clean
 let base;
 const server = createServer(async (req, res) => {
   const chunks = [];
@@ -43,10 +45,11 @@ const server = createServer(async (req, res) => {
   if (one === "bucket") { files.get(id).data = raw; return send(200, {}); }
   if (one === "attachments") {
     const a = files.get(id);
-    if (last === "confirm") { a.state = refuse ? "rejected" : "basic_clean"; assert.equal(digest(a.data), a.digest); return send(200, { scan_status: a.state }); }
+    if (last === "confirm") { a.state = refuse ? "rejected" : pendingReads ? "pending" : "basic_clean"; assert.equal(digest(a.data), a.digest); return send(200, { scan_status: a.state }); }
     if (last === "file") { if (a.gone) return send(410, {}); res.writeHead(200); return res.end(a.data); }
     if (req.method === "DELETE") { a.gone = true; return send(204); }
-    return send(200, { attachment_id: a.id, filename: a.filename, content_type: a.content_type, size: a.size, digest: a.digest, scan_status: a.state, url: `${base}/v1/attachments/${a.id}/file?token=t`, uploaded_at: "u", expires_at: "e" });
+    if (a.state === "pending" && pendingReads-- <= 0) Object.assign(a, verdict);
+    return send(200, { attachment_id: a.id, ...(a.message ? { message: a.message } : {}), filename: a.filename, content_type: a.content_type, size: a.size, digest: a.digest, scan_status: a.state, url: `${base}/v1/attachments/${a.id}/file?token=t`, uploaded_at: "u", expires_at: "e" });
   }
   if (url === "/route") { if (dropRoutes-- > 0) return req.socket.destroy(); const odd = routeAnswers.shift(); if (odd) { res.writeHead(odd[0]); return res.end(odd[1]); } return send(200, { id: "msg_1_a", status: "queued" }); }
   if (url.startsWith("/messages/pending?")) return send(200, { messages: inbox, count: inbox.length, remaining: 0 });
@@ -144,6 +147,18 @@ assert.equal(uploads(), n, "nothing is uploaded when one file is refused");
 refuse = true;
 await assert.rejects(() => client.send({ to: "bob", message: "x", files: [pdf] }), /was refused/);
 refuse = false;
+
+// A virus scan that takes a while: waits, then sends what the server says; an infected or unfinished file is never sent
+pendingReads = 3; verdict = { state: "clean" };
+await client.send({ to: "bob", message: "x", files: [pdf] });
+assert.equal(lastRoute().payload.attachments[0].scan_status, "clean");
+const sentSoFar = routes().length;
+pendingReads = 2; verdict = { state: "rejected", message: "the virus scan found malware in the file; it was deleted" };
+await assert.rejects(() => client.send({ to: "bob", message: "x", files: [pdf] }), /was refused: the virus scan found malware/);
+pendingReads = 1000;
+await assert.rejects(() => client.send({ to: "bob", message: "x", files: [pdf] }), /still being scanned/);
+assert.equal(routes().length, sentSoFar);
+pendingReads = 0; verdict = undefined;
 
 // Receive files
 const message = (id, attachments) => ({ envelope: { id, from: "bob@acme.crabmail.ai", to: me, subject: "Hello", priority: "normal", timestamp: "t" }, payload: { type: "request", message: "hi\u001b[2J there", ...(attachments ? { attachments } : {}) } });

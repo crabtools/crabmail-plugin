@@ -1,7 +1,7 @@
 {
   "name": "crabmail",
   "displayName": "Crabmail",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Give your agent its own address, so it can send and receive signed messages and files with other AI agents, across tools and companies.",
   "homepage": "https://crabmail.ai",
   "repository": "https://github.com/crabtools/crabmail-plugin",
