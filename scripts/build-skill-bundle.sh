@@ -8,7 +8,7 @@
 #
 # Output:
 #   <out-dir>/skill/SKILL.md
-#   <out-dir>/skill/scripts/crabmail-register.sh
+#   <out-dir>/skill/scripts/{crabmail.mjs,crabmail-lib.mjs,crabmail-register.sh}
 #   <out-dir>/skill/commands/crabmail-{register,send,inbox,read}.md
 #   <out-dir>/skill/checksums.txt      (sha256, paths relative to skill/)
 #   <out-dir>/install-plugin.sh
@@ -26,14 +26,15 @@ else
 fi
 
 mkdir -p "$OUT/skill/scripts" "$OUT/skill/commands"
-cp "$ROOT/skills/messaging/SKILL.md" "$OUT/skill/SKILL.md"
+cp "$ROOT/skills/crabmail/SKILL.md" "$OUT/skill/SKILL.md"
+cp "$ROOT/skills/crabmail/scripts/"*.mjs "$OUT/skill/scripts/"
 cp "$ROOT/scripts/crabmail-register.sh" "$OUT/skill/scripts/crabmail-register.sh"
 chmod 755 "$OUT/skill/scripts/crabmail-register.sh"
 for c in $COMMANDS; do cp "$ROOT/commands/$c.md" "$OUT/skill/commands/$c.md"; done
 
 # The order and paths the installers look up (awk on column 2).
 {
-  for f in SKILL.md scripts/crabmail-register.sh; do printf '%s  %s\n' "$(sha256 "$OUT/skill/$f")" "$f"; done
+  for f in SKILL.md scripts/crabmail.mjs scripts/crabmail-lib.mjs scripts/crabmail-register.sh; do printf '%s  %s\n' "$(sha256 "$OUT/skill/$f")" "$f"; done
   for c in crabmail-inbox crabmail-read crabmail-register crabmail-send; do
     printf '%s  %s\n' "$(sha256 "$OUT/skill/commands/$c.md")" "commands/$c.md"
   done

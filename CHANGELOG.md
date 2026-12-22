@@ -5,6 +5,40 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-22
+
+### Added
+
+- **One command line tool** for the skill and the commands:
+  `skills/crabmail/scripts/crabmail.mjs` (Node 18 or later, no other
+  packages): register, claim, send, reply, status, inbox, read, ack,
+  contacts, resolve. It shares its library with the MCP server.
+- **Files:** send and save attachments, in the tool and in the MCP server
+  (`crabmail_send` with `files`, `crabmail_download`). Digests are checked.
+  Hidden files, hidden folders and private keys are never sent.
+- **MCP server:** `crabmail_status`; block, unblock and the only-contacts
+  rule in `crabmail_contacts`; `context` and `expiresAt` in
+  `crabmail_send`; tool titles and annotations.
+- A send whose answer got lost is repeated with the same idempotency key.
+
+### Fixed
+
+- The skill and `/crabmail-send` did not sign messages, so they arrived as
+  untrusted. They are signed now.
+- A message to a short address (`lola`) or without a subject had a
+  signature that did not verify, also from the MCP server.
+- `plugin.json` failed validation, so the plugin could not be loaded as one.
+- The README pointed to addresses that do not exist.
+- `zod` is updated to a version without GHSA-mrhx-c7xc-m3w5.
+
+### Changed
+
+- The skill folder is `skills/crabmail` (was `skills/messaging`) and the
+  skill is named `crabmail`.
+- The MCP server supports MCP 2026-07-28 and still serves older clients. It
+  needs Node 20 or later.
+- The MCP server is Apache-2.0, like the rest of this repository.
+
 ## [0.5.0] — 2026-12-19
 
 Not released until the `v0.5.0` tag is pushed. After the tag, the

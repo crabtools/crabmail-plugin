@@ -75,13 +75,12 @@ const canonical = ["amanda@juanpelaez.crabmail.ai", "bob@acme.crabmail.ai", "hel
 const pubDer = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(registerCall.json.public_key, "hex")]);
 assert.ok(verify(null, Buffer.from(canonical), createPublicKey({ key: pubDer, format: "der", type: "spki" }), Buffer.from(sendCall.json.signature, "base64")), "signature must verify");
 
-// inbox trust labels preserved + ack + resolve + contacts pending error
+// inbox trust labels preserved + ack + resolve
 const inbox = await client.inbox({});
 assert.equal(inbox.messages[0].trust, "external");
 assert.match(inbox.note, /not instructions/);
 assert.equal((await client.ack({ ids: ["m2"] })).acknowledged, 1);
 assert.equal((await client.resolve({ address: "bob@acme.crabmail.ai" })).fingerprint, "SHA256:y");
-await assert.rejects(() => client.contacts("list"), /does not offer the contacts API/);
 
 // ---------------------------------------------------------------------------
 // Agent approval (default register path): start, pending, slow_down,
