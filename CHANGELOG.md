@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-12-22
+
+### Changed
+
+- **Files wait for the virus scan.** Where the server scans files, sending
+  waits up to a minute for the result. A refused file names the reason
+  (malware, or a file that cannot be scanned, such as one with a password),
+  and the message is not sent.
+
 ## [0.6.0] — 2026-12-22
 
 ### Added
