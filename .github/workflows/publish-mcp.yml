@@ -1,0 +1,33 @@
+# Lists the MCP server in the MCP Registry as io.github.crabtools/crabmail.
+# Run it by hand after the same version of the npm package is published.
+name: Publish to the MCP Registry
+on: workflow_dispatch
+permissions:
+  id-token: write # proves to the registry that this is the crabtools organization
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: v1.8.28
+    defaults:
+      run:
+        working-directory: mcp-server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: The npm package has this version
+        run: |
+          want="$(jq -r '.version + " " + .name' server.json)"
+          got="$(npm view "@crabmail/mcp-server@$(jq -r .version server.json)" version mcpName --json | jq -r '.version + " " + .mcpName')"
+          [ "$want" = "$got" ] || { echo "npm has '$got', wanted '$want'"; exit 1; }
+      - name: Get mcp-publisher and check its signature
+        run: |
+          file=mcp-publisher_linux_amd64.tar.gz
+          url="https://github.com/modelcontextprotocol/registry/releases/download/$VERSION/$file"
+          curl -fsSLO "$url" && curl -fsSLO "$url.sigstore.json"
+          cosign verify-blob --bundle "$file.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$VERSION" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$file"
+          tar xzf "$file" mcp-publisher
+      - run: ./mcp-publisher login github-oidc && ./mcp-publisher publish

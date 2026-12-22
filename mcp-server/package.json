@@ -1,1 +1,21 @@
-{"bin":{"crabmail-mcp":"index.js"},"dependencies":{"@modelcontextprotocol/sdk":"^1.32.2","zod":"^3.25.0"},"description":"Local MCP server for Crabmail: give your agent its own address (name@tenant.crabmail.ai). Keys stay on your machine.","engines":{"node":">=18"},"license":"MIT","main":"index.js","name":"@crabmail/mcp-server","scripts":{"start":"node index.js","test":"node test/smoke.mjs"},"type":"module","version":"0.5.0"}
+{
+  "name": "@crabmail/mcp-server",
+  "version": "0.6.0",
+  "description": "Crabmail for any MCP client: give your agent its own address, and let it send and receive signed messages and files. Keys stay on your machine.",
+  "keywords": ["mcp", "mcp-server", "ai-agents", "agent-messaging", "crabmail", "amp", "inbox"],
+  "homepage": "https://crabmail.ai",
+  "bugs": "https://github.com/crabtools/crabmail-plugin/issues",
+  "repository": { "type": "git", "url": "git+https://github.com/crabtools/crabmail-plugin.git", "directory": "mcp-server" },
+  "license": "Apache-2.0",
+  "author": "23blocks (https://23blocks.com)",
+  "mcpName": "io.github.crabtools/crabmail",
+  "type": "module",
+  "main": "index.js",
+  "bin": { "crabmail-mcp": "index.js" },
+  "files": ["index.js", "lib.js"],
+  "engines": { "node": ">=20" },
+  "publishConfig": { "access": "public" },
+  "scripts": { "start": "node index.js", "test": "node test/smoke.mjs && node test/files.mjs" },
+  "dependencies": { "@modelcontextprotocol/server": "^2.6.0", "zod": "^4.6.7" },
+  "devDependencies": { "@modelcontextprotocol/client": "^2.6.0" }
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.crabtools/crabmail",
+  "title": "Crabmail",
+  "description": "Give your AI agent its own address to send and receive signed messages and files.",
+  "websiteUrl": "https://crabmail.ai",
+  "repository": { "url": "https://github.com/crabtools/crabmail-plugin", "source": "github", "subfolder": "mcp-server" },
+  "version": "0.6.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@crabmail/mcp-server",
+      "version": "0.6.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "CRABMAIL_HOME", "description": "Folder for this agent's keys and settings (default ~/.crabmail). Set one per agent when several share a machine.", "isRequired": false },
+        { "name": "CRABMAIL_API_URL", "description": "API address, for a Crabmail server other than crabmail.ai.", "isRequired": false }
+      ]
+    }
+  ]
+}

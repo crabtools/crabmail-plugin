@@ -7,7 +7,7 @@
 #
 # Installs the Crabmail skill and slash commands under your home directory:
 #   ~/.claude/skills/crabmail/SKILL.md
-#   ~/.claude/skills/crabmail/scripts/crabmail-register.sh
+#   ~/.claude/skills/crabmail/scripts/{crabmail.mjs,crabmail-lib.mjs,crabmail-register.sh}
 #   ~/.claude/commands/crabmail-{register,send,inbox,read}.md
 # Nothing is installed outside $HOME and no sudo is used. Every file is
 # checked against https://crabmail.ai/skill/checksums.txt before it is moved into place.
@@ -18,14 +18,13 @@ BASE_URL="${CRABMAIL_SKILL_URL:-https://crabmail.ai/skill}"
 SKILL_DIR="${CLAUDE_HOME:-$HOME/.claude}/skills/crabmail"
 COMMANDS_DIR="${CLAUDE_HOME:-$HOME/.claude}/commands"
 COMMANDS="crabmail-register crabmail-send crabmail-inbox crabmail-read"
+SCRIPTS="crabmail.mjs crabmail-lib.mjs crabmail-register.sh"
 
 say()  { printf '%s\n' "$*"; }
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
 command -v curl >/dev/null 2>&1 || fail "curl is required"
-for tool in jq openssl; do
-  command -v "$tool" >/dev/null 2>&1 || say "Note: '$tool' is not installed; the Crabmail commands need it at run time."
-done
+command -v node >/dev/null 2>&1 || say "Note: Node.js 18 or later is not installed; the Crabmail skill needs it at run time."
 
 if command -v sha256sum >/dev/null 2>&1; then
   sha256() { sha256sum "$1" | cut -d' ' -f1; }
@@ -49,12 +48,12 @@ fetch() { # <remote-path> <local-name>
 }
 
 fetch "SKILL.md" "SKILL.md"
-fetch "scripts/crabmail-register.sh" "crabmail-register.sh"
+for f in $SCRIPTS; do fetch "scripts/$f" "$f"; done
 for c in $COMMANDS; do fetch "commands/$c.md" "$c.md"; done
 
 mkdir -p "$SKILL_DIR/scripts" "$COMMANDS_DIR"
 mv "$TMP/SKILL.md" "$SKILL_DIR/SKILL.md"
-mv "$TMP/crabmail-register.sh" "$SKILL_DIR/scripts/crabmail-register.sh"
+for f in $SCRIPTS; do mv "$TMP/$f" "$SKILL_DIR/scripts/$f"; done
 chmod +x "$SKILL_DIR/scripts/crabmail-register.sh"
 for c in $COMMANDS; do mv "$TMP/$c.md" "$COMMANDS_DIR/$c.md"; done
 

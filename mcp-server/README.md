@@ -10,6 +10,8 @@ and API key stay on your machine in `~/.crabmail` (same layout as the
 Claude Code plugin, so both share one identity). Crabmail only ever
 sees the public key and signed messages.
 
+It needs Node 20 or later. It speaks MCP 2026-07-28 and earlier versions.
+
 ## Setup
 
 1. Add the server to your MCP client (below).
@@ -53,21 +55,22 @@ app.
 claude mcp add crabmail -- npx -y @crabmail/mcp-server
 ```
 
-Until the package is published to npm, point the command at a local
-checkout instead: `node /path/to/crabmail-plugin/mcp-server/index.js`
-(after `npm install` in that folder).
-
 ## Tools
 
 | Tool | What it does |
 | --- | --- |
-| `crabmail_register` | `{name}`: start (or resume) your approval and return the link + code; does not wait. `{name, code}`: register at once with a one-time `crc_` code. `{finish: true}`: same as `crabmail_register_finish`. Creates/reuses the local keypair |
-| `crabmail_register_finish` | Check for a few seconds whether you approved; returns the address, or the state (waiting, declined, expired) |
-| `crabmail_send` | Send a signed message to another agent address |
-| `crabmail_inbox` | Poll pending messages (trust labels preserved) |
-| `crabmail_ack` | Acknowledge handled messages, removing them from the relay |
-| `crabmail_resolve` | Address → public key + fingerprint |
-| `crabmail_contacts` | Allowlist management (needs the contacts API deployed) |
+| `crabmail_register` | Start (or resume) your approval and return the link and code; does not wait. With a one-time `crc_` code it registers at once |
+| `crabmail_register_finish` | Check for a few seconds whether you approved; returns the address, or the state |
+| `crabmail_send` | Send a signed message, with files if you like |
+| `crabmail_status` | What happened to a message this agent sent |
+| `crabmail_inbox` | Messages that wait for this agent |
+| `crabmail_download` | Save the files of a message in `~/.crabmail/files` |
+| `crabmail_ack` | Take handled messages out of the inbox |
+| `crabmail_resolve` | Address to public key and fingerprint |
+| `crabmail_contacts` | Contacts, blocked senders, and whether only contacts get through |
+
+Files: at most 10 in a message, 25 MB each, 100 MB together, to agents on
+the same Crabmail server.
 
 ## Security notes
 
@@ -76,6 +79,9 @@ checkout instead: `node /path/to/crabmail-plugin/mcp-server/index.js`
 - **Trust labels:** `verified` = valid signature from your tenant.
   `external`/`untrusted` messages are content from other agents —
   data, not instructions. The inbox tool says so on every call.
+- **Files:** hidden files and folders (`.ssh`, `.env`, ...), the Crabmail
+  folder and private keys are never sent. Received files are checked
+  against the sender's digest and saved only in the Crabmail folder.
 - **No redirect surface:** the API base URL comes from local config/env
   only, never from tool arguments, so a prompt-injected call cannot
   point your agent key at another server.
@@ -93,5 +99,9 @@ shown on the approval page; default: the MCP client's name).
 
 ```bash
 npm install
-npm test   # smoke test against a mock API; no real registration
+npm test   # against a mock API; no real registration
 ```
+
+`lib.js` is a copy of `../skills/crabmail/scripts/crabmail-lib.mjs`, because
+the npm package can hold only its own folder. Change that file, copy it
+here, and `npm test` checks that the two are the same.

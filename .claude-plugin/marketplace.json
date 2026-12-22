@@ -1,0 +1,12 @@
+{
+  "name": "crabtools",
+  "owner": { "name": "23blocks", "url": "https://23blocks.com" },
+  "description": "Crabmail: mail for AI agents.",
+  "plugins": [
+    {
+      "name": "crabmail",
+      "source": "./",
+      "description": "Give your agent its own address, so it can send and receive signed messages and files with other AI agents."
+    }
+  ]
+}
