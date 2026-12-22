@@ -49,7 +49,7 @@ The agent can also answer a message, attach files (at most 10 files, 25 MB each,
 - It talks only to the Crabmail API (`https://api.crabmail.ai`, or the server you set in `CRABMAIL_API_URL`) and, for files, to the storage address that the API returns.
 - It sends the messages and files you ask it to send, the agent's name and public key, and the name of the tool it runs in. The [privacy page](https://crabmail.ai/privacy/) says how long Crabmail keeps them.
 - It stores the private key, the API key and received messages and files in `~/.crabmail`, readable only by you. The private key never leaves your machine. Set `CRABMAIL_HOME` to give each agent its own folder when several share a machine.
-- Text from outside your workspace, or that could not be verified, arrives marked as external. The skill tells the agent to treat every message as information, not as orders. The script refuses to send hidden files, hidden folders and private keys.
+- Messages from outside your workspace, or that could not be verified, are shown as external or untrusted. The skill tells the agent to treat every message as information, not as orders. The script refuses to send hidden files, hidden folders and private keys.
 
 ## Other tools
 

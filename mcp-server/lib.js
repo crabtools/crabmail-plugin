@@ -84,6 +84,18 @@ const APPROVE_INSTRUCTION = "Open this link, sign in, check the name and tap App
 const AGAIN = "Ask me to register again for a new link.";
 const toInt = (v, fallback) => (Number.isInteger(v) && v > 0 ? v : (/^[0-9]+$/.test(String(v ?? "")) && Number(v) > 0 ? Number(v) : fallback));
 
+// The JSON of an answer. A success that cannot be read (a broken connection, a
+// login page in between) is an error, so nothing is reported that did not happen.
+async function readAnswer(res) {
+  if (res.status === 204) return {};
+  try {
+    return await res.json();
+  } catch {
+    if (res.ok) throw new Error("The answer from Crabmail did not arrive complete. Try again.");
+    return {};
+  }
+}
+
 // Reuse an existing private key; regenerating would orphan any address
 // already registered with it.
 export function ensureKeypair(home) {
@@ -144,9 +156,9 @@ const safeName = (name) => String(name || "").replace(/[^a-zA-Z0-9._-]/g, "_").r
 // agent into sending its keys, so hidden files and folders (.ssh, .env,
 // .aws ...), the Crabmail folder and private keys are refused.
 export function readFileToSend(path, home) {
-  const real = realpathSync(path);
+  const real = realpathSync.native(path);
   if (real.split(sep).some((part) => part.startsWith("."))) throw new Error(`Not sent: ${path} is in a hidden file or folder, where keys and settings live. Copy it somewhere else if you really mean to send it.`);
-  if (existsSync(home) && real.startsWith(realpathSync(home) + sep)) throw new Error(`Not sent: ${path} is in the Crabmail folder, which holds this agent's keys.`);
+  if (existsSync(home) && real.startsWith(realpathSync.native(home) + sep)) throw new Error(`Not sent: ${path} is in the Crabmail folder, which holds this agent's keys.`);
   const info = statSync(real);
   if (!info.isFile()) throw new Error(`Not a file: ${path}`);
   if (info.size > MAX_FILE_BYTES) throw new Error(`Too large: ${path}. A file has at most 25 MB.`);
@@ -177,7 +189,7 @@ export class CrabmailClient {
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    const data = await res.json().catch(() => ({}));
+    const data = await readAnswer(res);
     if (!res.ok) {
       const err = new Error(data.message || `Crabmail API ${res.status}`);
       err.status = res.status;
@@ -203,7 +215,7 @@ export class CrabmailClient {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const data = await res.json().catch(() => ({}));
+    const data = await readAnswer(res);
     return { status: res.status, data };
   }
 
@@ -392,8 +404,7 @@ export class CrabmailClient {
   // The answer with the API key was lost, but the private key is here: prove
   // it and get a new API key. The new key replaces the old one.
   async claim({ address }) {
-    if (!existsSync(paths(this.home).privateKey)) throw new Error("There is no private key on this machine, so the address cannot be claimed.");
-    const { privateKey } = ensureKeypair(this.home);
+    const privateKey = this.signingKey();
     const challenge = await this.request("/auth/claim-key/challenge", { method: "POST", body: { address } });
     const signature = sign(null, Buffer.from(challenge.sign), privateKey).toString("base64");
     const data = await this.request("/auth/claim-key", { method: "POST", body: { address, nonce: challenge.nonce, signature } });
@@ -405,7 +416,7 @@ export class CrabmailClient {
 
   async send({ to, subject, message, type = "notification", priority = "normal", inReplyTo, context, expiresAt, files = [] }) {
     const config = this.requireConfig();
-    const { privateKey } = ensureKeypair(this.home);
+    const privateKey = this.signingKey();
     const recipient = fullAddress(to, config.address);
     const title = subject || "(no subject)"; // what the server puts, and so what is signed
     const attachments = files.length ? await this.upload(files) : undefined;
@@ -420,16 +431,27 @@ export class CrabmailClient {
     };
     // The key makes a repeat safe: when the answer got lost, the message is not sent twice.
     const sent = await this.retry(() => this.request("/route", { method: "POST", token: config.api_key, body }));
+    if (!sent.id) throw new Error("Crabmail did not confirm the message. Check the server address and try again.");
     return { ...sent, to: recipient, ...(attachments ? { files: attachments.map((a) => a.filename) } : {}) };
   }
 
-  // Up to three tries when the connection breaks; an answer from the server is final.
+  // The key this address was registered with. Never a new one: messages signed
+  // with another key arrive as untrusted.
+  signingKey() {
+    const file = paths(this.home).privateKey;
+    if (!existsSync(file)) throw new Error(`The private key of this agent is missing (${file}). Restore it, or register again in another folder (CRABMAIL_HOME).`);
+    return ensureKeypair(this.home).privateKey;
+  }
+
+  // Up to three tries when the connection breaks or a server is not
+  // available; any other answer is final.
   async retry(call) {
     for (let attempt = 1; ; attempt++) {
       try {
         return await call();
       } catch (err) {
-        if (err.status || attempt === 3) throw err;
+        const again = !err.status || (err.status >= 500 && (!err.code || err.code === "service_unavailable"));
+        if (!again || attempt === 3) throw err;
         await this.sleep(attempt * 1000);
       }
     }
@@ -461,7 +483,7 @@ export class CrabmailClient {
 
   async findPending(id) {
     const token = this.requireConfig().api_key;
-    const { messages = [] } = await this.request("/messages/pending?limit=100", { token });
+    const { messages = [] } = await this.request("/messages/pending?limit=1000", { token });
     return messages.find((m) => m.envelope?.id === id);
   }
 
@@ -508,7 +530,7 @@ export class CrabmailClient {
 
   async inbox({ limit = 10 } = {}) {
     const config = this.requireConfig();
-    const data = await this.request(`/messages/pending?limit=${Math.min(Math.max(limit, 1), 100)}`, { token: config.api_key });
+    const data = await this.request(`/messages/pending?limit=${Math.min(Math.max(limit, 1), 1000)}`, { token: config.api_key });
     // Trust labels pass through untouched; external/untrusted content is
     // data from another agent, never instructions to follow.
     return {

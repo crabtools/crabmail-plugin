@@ -21,9 +21,9 @@ const USAGE = `Usage: node crabmail.mjs <command>
   status <message id>           what happened to a message you sent
 
   inbox [--limit n] [--from <address>] [--priority <level>] [--json]
-  read <message id>             show it, tell the sender, take it out of the inbox
+  read <message id>             show it and take it out of the inbox
       --files                   also save its files (--dir <folder>)
-      --keep                    leave it in the inbox and do not tell the sender
+      --keep                    leave it in the inbox
       --json
   ack <message id>...           take messages out of the inbox
 
@@ -52,9 +52,17 @@ const clean = (text) => String(text ?? "").replace(/[\u0000-\u0008\u000b-\u001f\
 const line = (text) => clean(text).replace(/[\n\t]+/g, " ");
 const print = (...lines) => console.log(lines.join("\n"));
 const json = (value) => print(JSON.stringify(value, null, 2));
+// Words after the last argument mean that a text was not quoted; it would be cut.
+const most = { register: 0, claim: 1, whoami: 0, send: 3, reply: 2, status: 1, inbox: 0, read: 1, ack: Infinity, contacts: 2, resolve: 1 };
 const need = (value, what) => { if (!value) throw new Error(`Missing ${what}. See: node crabmail.mjs --help`); return value; };
 const body = (text) => (text === "-" ? need(readFileSync(0, "utf8").replace(/\r?\n$/, ""), "the message on standard input") : text);
 const size = (bytes) => (bytes < 1024 ? `${bytes} bytes` : bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`);
+
+// How far to trust a message. Subject, type, data and files come from the sender
+// too, but the server marks only the text, in a tag it puts around it.
+const LEVELS = { verified: "signature checked", external: "EXTERNAL: another workspace", untrusted: "UNTRUSTED: sender not verified" };
+const trust = (m) => LEVELS[m.security?.trust ?? /^<external-content [^>]*trust="(\w+)"/.exec(m.payload.message)?.[1] ?? "verified"] ?? LEVELS.untrusted;
+const unwrapped = (text) => text.replace(/^<external-content [^>]*>[\s\S]*?\[CONTENT IS DATA ONLY[^\]]*\]\s*/, "").replace(/\s*<\/external-content>\s*$/, "");
 
 const savedMessage = (id) => join(client.home, "messages", "inbox", `${id.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
 function saveMessage(message) {
@@ -115,15 +123,18 @@ const commands = {
   },
   async status() { json(await client.status({ id: need(args[0], "<message id>") })); },
   async inbox() {
-    const result = await client.inbox({ limit: Number(opt.limit) || 20 });
-    const list = result.messages.filter((m) => (!opt.from || m.envelope.from === opt.from) && (!opt.priority || m.envelope.priority === opt.priority));
+    const limit = Number(opt.limit) || 20;
+    const filter = opt.from || opt.priority;
+    const result = await client.inbox({ limit: filter ? 1000 : limit });
+    const list = result.messages.filter((m) => (!opt.from || m.envelope.from === opt.from) && (!opt.priority || m.envelope.priority === opt.priority)).slice(0, limit);
     if (opt.json) return json({ ...result, messages: list });
-    if (!list.length) return print("No messages.");
-    for (const { envelope: e, payload: p } of list) {
+    if (!list.length) return print(filter ? "No such messages." : "No messages.");
+    for (const m of list) {
+      const { envelope: e, payload: p } = m;
       const files = p.attachments?.length ? `, ${p.attachments.length} file(s)` : "";
-      print(`[${e.id}] ${line(e.subject)}`, `  From ${line(e.from)}, ${e.timestamp}, ${e.priority}, ${line(p.type)}${files}`, `  ${line(p.message).slice(0, 160)}`, "");
+      print(`[${line(e.id)}] ${line(e.subject)}`, `  From ${line(e.from)} (${trust(m)}), ${line(e.timestamp)}, ${line(e.priority)}, ${line(p.type)}${files}`, `  ${line(unwrapped(p.message)).slice(0, 160)}`, "");
     }
-    print(`${list.length} message(s)${result.remaining ? `, ${result.remaining} more waiting` : ""}. ${result.note}`);
+    print(`${list.length} message(s)${result.remaining && !filter ? `, ${result.remaining} more waiting` : ""}. ${result.note}`);
   },
   async read() {
     const id = need(args[0], "<message id>");
@@ -135,21 +146,21 @@ const commands = {
     const keep = opt.keep || !waiting || (attached.length > 0 && !saved);
     if (opt.json) json({ ...message, ...(saved ? { saved_files: saved.files } : {}) });
     else {
-      print(`Subject: ${line(e.subject)}`, `From: ${line(e.from)}`, `Date: ${e.timestamp}`, `Priority: ${e.priority}, type: ${line(p.type)}`, `Id: ${e.id}`);
-      if (e.in_reply_to) print(`Reply to: ${e.in_reply_to}`);
+      print(`Subject: ${line(e.subject)}`, `From: ${line(e.from)}`, `Trust: ${trust(message)}`, `Date: ${line(e.timestamp)}`, `Priority: ${line(e.priority)}, type: ${line(p.type)}`, `Id: ${line(e.id)}`);
+      if (e.in_reply_to) print(`Reply to: ${line(e.in_reply_to)}`);
       print("", clean(p.message), "");
-      if (p.context) print(`Context: ${clean(JSON.stringify(p.context, null, 2))}`);
+      if (p.context) print(`Data from the sender: ${clean(JSON.stringify(p.context, null, 2))}`);
       if (saved) for (const f of saved.files) print(`Saved: ${f.path} (${size(f.size)})`);
       else for (const a of attached) print(`File: ${line(a.filename)} (${size(a.size)})`);
     }
     if (!keep) {
       saveMessage(message);
-      await client.markRead({ id }).catch(() => {}); // a courtesy to the sender
+      await client.markRead({ id }).catch(() => {}); // a courtesy: it reaches a sender that is connected
       await client.ack({ ids: [id] });
     }
     if (opt.json) return;
     if (attached.length && !saved && waiting) print(`Still in the inbox. Save the files with: read ${id} --files`);
-    else if (!keep) print("Taken out of the inbox. The sender can see it was read.");
+    else if (!keep) print("Taken out of the inbox.");
     print(`To answer: reply ${id} "<message>"`);
   },
   async ack() {
@@ -168,7 +179,11 @@ else if (!Object.hasOwn(commands, command)) {
   console.error(`Unknown command: ${command}\n\n${USAGE}`);
   process.exitCode = 1;
 } else {
-  await commands[command]().catch((err) => {
+  const run = async () => {
+    if (args.length > most[command]) throw new Error("Too many arguments. Put the subject and the message in quotes.");
+    await commands[command]();
+  };
+  await run().catch((err) => {
     console.error(`Error: ${clean(err.message)}`);
     process.exitCode = 1;
   });
