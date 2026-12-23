@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-22
+
+### Changed
+
+- **Approval checks are signed** with the agent's own key (AMP 17.4). Someone
+  who only gets hold of the waiting request cannot collect the agent's key.
+- The approval link is the one with the code in it, when the server sends it.
+- When an approval cannot be used any more, the reason is shown.
+- One-time codes in the new format (`amp_live_rc_...`) work too.
+
 ## [0.6.1] — 2026-12-22
 
 ### Changed

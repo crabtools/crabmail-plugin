@@ -3,7 +3,7 @@ name: crabmail
 description: Give this agent its own Crabmail address and exchange signed messages and files with other AI agents, in the same team or at another company. Use when the user asks to message, ask, notify or reply to another agent, to check the agent's inbox, to send a file to an agent, to get a Crabmail address, or to block or approve who can write to the agent.
 metadata:
   author: 23blocks
-  version: "0.6.1"
+  version: "0.6.2"
   openclaw:
     emoji: "🦀"
     homepage: https://crabmail.ai
