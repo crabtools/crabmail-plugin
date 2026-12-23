@@ -308,7 +308,7 @@ if [ -z "$DEVICE_CODE" ]; then
   fi
   DEVICE_CODE="$(printf '%s' "$HTTP_BODY" | jq -r '.device_code // empty')"
   USER_CODE="$(printf '%s' "$HTTP_BODY" | jq -r '.user_code // empty')"
-  VERIFICATION_URL="$(printf '%s' "$HTTP_BODY" | jq -r '.verification_url // empty')"
+  VERIFICATION_URL="$(printf '%s' "$HTTP_BODY" | jq -r '.verification_url_complete // .verification_url // empty')"
   EXPIRES_IN="$(printf '%s' "$HTTP_BODY" | jq -r '.expires_in // 600')"
   POLL_INTERVAL="$(printf '%s' "$HTTP_BODY" | jq -r '.poll_interval // 5')"
   if [ -z "$DEVICE_CODE" ] || [ -z "$USER_CODE" ] || [ -z "$VERIFICATION_URL" ]; then
@@ -345,9 +345,27 @@ echo ""
 echo "They sign in (or register), pick or create a workspace, and approve."
 echo "Waiting for approval (request expires in about $(( (EXPIRES_AT - $(date +%s) + 59) / 60 )) min)..."
 
-POLL_BODY="$(jq -n --arg device_code "$DEVICE_CODE" '{device_code: $device_code}')"
+# Every poll is signed with this agent's key (AMP 17.4.1): the device code
+# alone, if it leaks, then gets nobody the API key. timestamp_ms must grow with
+# every poll, also after a restart or when the clock was set back.
+API_HOST="$(printf '%s' "$API_URL" | sed -E 's#^[a-z]+://([^/]+).*#\1#' | tr '[:upper:]' '[:lower:]')"
+LAST_TS="$(jq -r '.last_timestamp_ms // 0' "$PENDING_FILE" 2>/dev/null || echo 0)"
+SIGN_FILE="$(mktemp "$CONFIG_DIR/.poll.XXXXXX")"
+trap 'rm -f "$SIGN_FILE"' EXIT
+sign_poll() {
+  TS=$(( $(date +%s) * 1000 ))
+  if [ "$TS" -le "$LAST_TS" ]; then TS=$(( LAST_TS + 1 )); fi
+  LAST_TS="$TS"
+  jq --argjson ts "$TS" '.last_timestamp_ms = $ts' "$PENDING_FILE" > "$PENDING_FILE.tmp"
+  chmod 600 "$PENDING_FILE.tmp"
+  mv "$PENDING_FILE.tmp" "$PENDING_FILE"
+  printf 'amp-device-poll:v1|%s|%s|%s' "$API_HOST" "$DEVICE_CODE" "$TS" > "$SIGN_FILE"
+  SIG="$("$OPENSSL" pkeyutl -sign -inkey "$KEYS_DIR/private.pem" -rawin -in "$SIGN_FILE" | base64 | tr -d '\n')"
+  POLL_BODY="$(jq -n --arg d "$DEVICE_CODE" --argjson ts "$TS" --arg s "$SIG" '{device_code: $d, timestamp_ms: $ts, signature: $s}')"
+}
 while :; do
   sleep "$POLL_INTERVAL"
+  sign_poll
   if ! http_post "$API_URL/auth/device-requests/poll" "$POLL_BODY"; then
     # Transient transport failure: keep polling until the request expires.
     if [ "$(date +%s)" -ge "$EXPIRES_AT" ]; then
@@ -371,6 +389,11 @@ while :; do
     esac
     if [ "$POLL_INTERVAL" -gt 60 ]; then POLL_INTERVAL=60; fi
     continue
+  fi
+
+  if [ "$ERROR" = "stale_timestamp" ]; then
+    SERVER_TS="$(printf '%s' "$HTTP_BODY" | jq -r '.details.last_timestamp_ms // 0' 2>/dev/null || echo 0)"
+    if [ "$SERVER_TS" -gt "$LAST_TS" ] 2>/dev/null; then LAST_TS="$SERVER_TS"; fi
   fi
 
   case "$STATUS" in
@@ -401,7 +424,8 @@ while :; do
       ;;
     denied)
       clear_pending
-      echo "Approval was declined. Nothing was created." >&2
+      MESSAGE="$(printf '%s' "$HTTP_BODY" | jq -r '.message // empty' 2>/dev/null || true)"
+      echo "${MESSAGE:-Approval was declined. Nothing was created.}" >&2
       echo "Run this again if your human wants a fresh link." >&2
       exit 3
       ;;

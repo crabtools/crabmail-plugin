@@ -260,7 +260,9 @@ export class CrabmailClient {
     if (res.status >= 400) {
       throw new Error(`Could not start an approval request (HTTP ${res.status})${res.data.message ? `: ${res.data.message}` : ""}`);
     }
-    const { device_code, user_code, verification_url } = res.data;
+    const { device_code, user_code } = res.data;
+    // The link with the code in it, when the server sends it (AMP 17.2).
+    const verification_url = res.data.verification_url_complete || res.data.verification_url;
     if (!device_code || !user_code || !verification_url) {
       throw new Error("Unexpected answer from Crabmail (no approval link). Try again later.");
     }
@@ -301,6 +303,17 @@ export class CrabmailClient {
     };
   }
 
+  // A poll signed with this agent's key (AMP 17.4.1): the device code alone, if
+  // it leaks, then gets nobody the API key. timestamp_ms grows with every poll,
+  // also when the clock was set back, so the last one is kept in the file.
+  signedPoll(p, privateKey) {
+    const timestamp_ms = Math.max(Math.floor(this.now()), toInt(p.last_timestamp_ms, 0) + 1);
+    p.last_timestamp_ms = timestamp_ms;
+    savePendingRequest(this.home, p);
+    const text = `amp-device-poll:v1|${new URL(this.apiUrl).host}|${p.device_code}|${timestamp_ms}`;
+    return { device_code: p.device_code, timestamp_ms, signature: sign(null, Buffer.from(text), privateKey).toString("base64") };
+  }
+
   // Step 2: poll briefly (at most about poll_interval x 3) and return the
   // address once approved, or the current state. Never returns api_key.
   async finishApproval() {
@@ -318,6 +331,7 @@ export class CrabmailClient {
     const nowS = () => Math.floor(this.now() / 1000);
     if (toInt(p.expires_at, 0) <= nowS()) return expired();
 
+    const { privateKey } = ensureKeypair(this.home);
     let interval = Math.min(toInt(p.poll_interval, 5), 60);
     const deadline = this.now() + interval * 3 * 1000;
     let note;
@@ -328,7 +342,7 @@ export class CrabmailClient {
       }
       let res;
       try {
-        res = await this.post("/auth/device-requests/poll", { device_code: p.device_code });
+        res = await this.post("/auth/device-requests/poll", this.signedPoll(p, privateKey));
       } catch {
         note = "Could not reach Crabmail just now.";
         continue;
@@ -338,6 +352,11 @@ export class CrabmailClient {
         // RFC 8628 slow_down: +5 s, a server-provided interval wins; max 60.
         interval = Math.min(toInt(res.data?.poll_interval, interval + 5), 60);
         if (interval !== p.poll_interval) { p.poll_interval = interval; savePendingRequest(this.home, p); }
+        continue;
+      }
+      if (error === "stale_timestamp") {
+        p.last_timestamp_ms = Math.max(toInt(res.data?.details?.last_timestamp_ms, 0), toInt(p.last_timestamp_ms, 0));
+        savePendingRequest(this.home, p);
         continue;
       }
       if (status === "pending") { note = undefined; if (toInt(p.expires_at, 0) <= nowS()) return expired(); continue; }
@@ -358,7 +377,7 @@ export class CrabmailClient {
       }
       if (status === "denied") {
         clearPendingRequest(this.home);
-        return { status: "declined", message: `Your human declined the request. Nothing was created. ${AGAIN}` };
+        return { status: "declined", message: res.data.message ? `Not registered: ${res.data.message}` : `Your human declined the request. Nothing was created. ${AGAIN}` };
       }
       if (status === "expired") return expired();
       if (res.status >= 400) {
@@ -376,7 +395,7 @@ export class CrabmailClient {
   async registerWithCode({ code, name, alias, userKey, tenant }) {
     const existing = this.existingRegistration();
     if (existing) return existing;
-    if (!userKey && !/^crc_[A-Za-z0-9_-]{43}$/.test(code || "")) {
+    if (!userKey && !/^(crc_|amp_(live|test)_rc_)[A-Za-z0-9_-]{43}$/.test(code || "")) {
       throw new Error("code must be a one-time registration code (crc_...) from the dashboard Connect-an-agent panel.");
     }
     const { publicKeyHex } = ensureKeypair(this.home);

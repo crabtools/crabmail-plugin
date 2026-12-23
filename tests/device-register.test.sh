@@ -26,7 +26,7 @@ check() { # <label> <condition...>
 }
 
 cat > "$WORK/mock.py" <<'PY'
-import json, os, sys
+import base64, json, os, shutil, subprocess, sys, tempfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 SCENARIO = os.environ["MOCK_SCENARIO"]
@@ -36,6 +36,17 @@ state = {"polls": 0}
 def log(entry):
     with open(LOG, "a") as f:
         f.write(json.dumps(entry) + "\n")
+
+def signed(pk_hex, text, signature):
+    """Verify an Ed25519 signature with openssl (python has none built in)."""
+    d = tempfile.mkdtemp()
+    names = [os.path.join(d, n) for n in ("pk", "msg", "sig")]
+    for name, data in zip(names, (bytes.fromhex("302a300506032b6570032100" + pk_hex), text.encode(), base64.b64decode(signature))):
+        with open(name, "wb") as f:
+            f.write(data)
+    return any(shutil.which(o) and subprocess.run([o, "pkeyutl", "-verify", "-pubin", "-keyform", "DER", "-inkey", names[0], "-rawin", "-in", names[1], "-sigfile", names[2]],
+               capture_output=True).returncode == 0
+               for o in ("openssl", "/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl"))
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -61,6 +72,7 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(404, {"error": "not_found"})
             assert body.get("agent_name"), "agent_name required"
             assert len(body.get("public_key", "")) == 64, "public_key hex"
+            state["pk"] = body["public_key"]
             return self.reply(201, {
                 "device_code": "dev_secret_123",
                 "user_code": "ABCD-1234",
@@ -68,6 +80,11 @@ class H(BaseHTTPRequestHandler):
                 "expires_in": 600, "poll_interval": 0})
         if self.path == "/v1/auth/device-requests/poll":
             assert body.get("device_code"), "device_code required"
+            # Signed, for this host, and later than the poll before (AMP 17.4.1).
+            assert body["timestamp_ms"] > state.get("ts", 0), "timestamp_ms must grow"
+            state["ts"] = body["timestamp_ms"]
+            if "pk" in state:
+                assert signed(state["pk"], "amp-device-poll:v1|%s|%s|%d" % (self.headers["Host"].lower(), body["device_code"], body["timestamp_ms"]), body["signature"]), "signature"
             state["polls"] += 1
             p = state["polls"]
             if SCENARIO == "approved":

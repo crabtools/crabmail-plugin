@@ -19,10 +19,16 @@ const server = createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/v1/auth/device-requests") {
       devices.created += 1;
+      devices.publicKey = json.public_key;
       const n = devices.created;
       res.statusCode = 201;
       res.end(JSON.stringify({ device_code: `dc_secret_${n}`, user_code: `ABCD-${1000 + n}`, verification_url: `https://app.crabmail.ai/approve?code=ABCD-${1000 + n}`, expires_in: 1800, poll_interval: 5 }));
     } else if (req.url === "/v1/auth/device-requests/poll") {
+      const lastTs = devices.ts?.[json.device_code] ?? 0;
+      assert.ok(json.timestamp_ms > lastTs, "timestamp_ms must grow with every poll");
+      (devices.ts ??= {})[json.device_code] = json.timestamp_ms;
+      const pk = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(devices.publicKey, "hex")]), format: "der", type: "spki" });
+      assert.ok(verify(null, Buffer.from(`amp-device-poll:v1|${req.headers.host}|${json.device_code}|${json.timestamp_ms}`), pk, Buffer.from(json.signature, "base64")), "every poll is signed for this host");
       const next = (devices.script[json.device_code] || []).shift() || { status: "pending" };
       res.statusCode = next.http || 200;
       res.end(JSON.stringify(next.body || next));
