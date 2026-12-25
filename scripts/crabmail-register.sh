@@ -43,7 +43,7 @@ Usage:
   crabmail-register.sh --name <agent-name> [--runtime <runtime>]
                        [--api-url <url>] [--alias <display-name>]
   crabmail-register.sh --code <crc_...> --name <agent-name> [--tenant <tenant>]
-  crabmail-register.sh --user-key <uk_...> --tenant <tenant> --name <agent-name>
+  crabmail-register.sh --user-key <uk_...> [--tenant <tenant>] --name <agent-name>
                        [--api-url <url>] [--alias <display-name>]
 
 Default (agent approval): prints a verification URL and user code for your
@@ -102,10 +102,7 @@ if [ -n "$CODE" ] && [ -n "$USER_KEY" ]; then
   echo "Error: pass either --code or --user-key, not both." >&2
   exit 1
 fi
-if [ -n "$USER_KEY" ] && [ -z "$TENANT" ]; then
-  echo "Error: --tenant is required with --user-key." >&2
-  exit 1
-fi
+# --user-key without --tenant: the server puts the agent in its public workspace, or says that a tenant is needed.
 if [ -n "$TENANT" ] && ! [[ "$TENANT" =~ ^[a-zA-Z0-9-]+$ ]]; then
   echo "Error: tenant must be alphanumeric with hyphens only." >&2
   exit 1
@@ -224,7 +221,7 @@ if [ -n "$USER_KEY" ] || [ -n "$CODE" ]; then
         echo "  A one-time code is consumed only on success, so retry with the same code:" >&2
         echo "  Try: crabmail-register.sh --code <crc_...> --name $SUGGESTION" >&2
       else
-        echo "  Try: crabmail-register.sh --user-key <uk_...> --tenant $TENANT --name $SUGGESTION" >&2
+        echo "  Try: crabmail-register.sh --user-key <uk_...>${TENANT:+ --tenant $TENANT} --name $SUGGESTION" >&2
       fi
     fi
     # Keep the keypair: retrying must reuse the same identity.
