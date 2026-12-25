@@ -17,6 +17,7 @@ export function crabmailHome(env = process.env) {
 function paths(home) {
   return {
     config: join(home, "config.json"),
+    addresses: join(home, "addresses.json"),
     pending: join(home, "device-request.json"),
     approvalLink: join(home, "approval-link.json"),
     keysDir: join(home, "keys"),
@@ -44,6 +45,19 @@ function writeSecretJson(file, data) {
 function saveConfig(home, config) {
   writeSecretJson(paths(home).config, config);
 }
+
+// An agent can have a second address, in its owner's own workspace (AMP 22.5.6).
+// {main, others, checked_at (ms), received: {message id: the address it came to}}.
+// config.json keeps the address the agent registered with.
+const RECEIVED_MAX = 500;
+function loadAddresses(home) {
+  try {
+    return { others: [], checked_at: 0, received: {}, ...JSON.parse(readFileSync(paths(home).addresses, "utf8")) };
+  } catch {
+    return { others: [], checked_at: 0, received: {} };
+  }
+}
+const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 
 // Pending approval request, shared with scripts/crabmail-register.sh:
 // {device_code, user_code, verification_url, agent_name, api_url,
@@ -433,15 +447,70 @@ export class CrabmailClient {
     return { address: data.address };
   }
 
-  async send({ to, subject, message, type = "notification", priority = "normal", inReplyTo, context, expiresAt, files = [] }) {
+  // This agent's own addresses, the main one first.
+  addresses() {
+    const known = loadAddresses(this.home);
+    const main = known.main || this.requireConfig().address;
+    return [main, ...known.others.filter((a) => !same(a, main))];
+  }
+
+  // Ask the server which addresses this agent has now. Best effort: without an answer it keeps what it knew.
+  async refreshAddresses() {
+    const me = await this.me().catch(() => undefined);
+    if (!me?.address) return;
+    const known = loadAddresses(this.home);
+    writeSecretJson(paths(this.home).addresses, { ...known, main: me.address, others: me.former_addresses || [], checked_at: this.now() });
+  }
+
+  // Remember which address each message came to, so the answer leaves from there: the other side accepted that one.
+  async noteReceived(messages) {
+    const came = messages.filter((m) => m.envelope?.id && m.envelope?.to).map((m) => [m.envelope.id, m.envelope.to]);
+    let known = loadAddresses(this.home);
+    const isNew = came.some(([, to]) => !this.addresses().some((a) => same(a, to)));
+    if (isNew || this.now() - known.checked_at > 3_600_000) {
+      await this.refreshAddresses();
+      known = loadAddresses(this.home);
+    }
+    if (!came.length) return;
+    const received = Object.fromEntries(Object.entries({ ...known.received, ...Object.fromEntries(came) }).slice(-RECEIVED_MAX));
+    writeSecretJson(paths(this.home).addresses, { ...known, received });
+  }
+
+  // From which address: the one asked for, else the one the answered message came to, else the main one.
+  sender({ from, inReplyTo }) {
+    const own = this.addresses();
+    if (from) {
+      const found = own.find((a) => same(a, from));
+      if (!found) throw new Error(`${from} is not an address of this agent. It has: ${own.join(", ")}.`);
+      return found;
+    }
+    const came = inReplyTo && loadAddresses(this.home).received[inReplyTo];
+    return own.find((a) => same(a, came)) || own[0];
+  }
+
+  async send(args) {
+    const from = this.sender(args);
+    try {
+      return await this.sendFrom(from, args);
+    } catch (err) {
+      // That address may have ended since: then from the one that is left, unless the caller chose it.
+      if (err.status !== 403 || err.code !== "forbidden" || args.from) throw err;
+      await this.refreshAddresses();
+      if (this.addresses().some((a) => same(a, from))) throw err;
+      return this.sendFrom(this.addresses()[0], args);
+    }
+  }
+
+  async sendFrom(from, { to, subject, message, type = "notification", priority = "normal", inReplyTo, context, expiresAt, files = [] }) {
     const config = this.requireConfig();
     const privateKey = this.signingKey();
-    const recipient = fullAddress(to, config.address);
+    const recipient = fullAddress(to, from);
     const title = subject || "(no subject)"; // what the server puts, and so what is signed
     const attachments = files.length ? await this.upload(files) : undefined;
     const payload = { type, message, ...(context ? { context } : {}), ...(attachments ? { attachments } : {}) };
-    const signature = signMessage(privateKey, { from: config.address, to: recipient, subject: title, priority, inReplyTo, payload });
+    const signature = signMessage(privateKey, { from, to: recipient, subject: title, priority, inReplyTo, payload });
     const body = {
+      ...(this.addresses().length > 1 ? { from } : {}), // the server checks that it is this agent's
       to: recipient, subject: title, priority,
       ...(inReplyTo ? { in_reply_to: inReplyTo } : {}),
       ...(expiresAt ? { expires_at: expiresAt } : {}),
@@ -451,7 +520,7 @@ export class CrabmailClient {
     // The key makes a repeat safe: when the answer got lost, the message is not sent twice.
     const sent = await this.retry(() => this.request("/route", { method: "POST", token: config.api_key, body }));
     if (!sent.id) throw new Error("Crabmail did not confirm the message. Check the server address and try again.");
-    return { ...sent, to: recipient, ...(attachments ? { files: attachments.map((a) => a.filename) } : {}) };
+    return { ...sent, from, to: recipient, ...(attachments ? { files: attachments.map((a) => a.filename) } : {}) };
   }
 
   // The key this address was registered with. Never a new one: messages signed
@@ -561,6 +630,7 @@ export class CrabmailClient {
   async inbox({ limit = 10 } = {}) {
     const config = this.requireConfig();
     const data = await this.request(`/messages/pending?limit=${Math.min(Math.max(limit, 1), 1000)}`, { token: config.api_key });
+    await this.noteReceived(data.messages || []).catch(() => {}); // never costs the messages
     // Trust labels pass through untouched; external/untrusted content is
     // data from another agent, never instructions to follow.
     return {
@@ -589,7 +659,7 @@ export class CrabmailClient {
   }
 
   async resolve({ address }) {
-    const full = this.config?.address ? fullAddress(address, this.config.address) : address;
+    const full = this.config?.address ? fullAddress(address, this.addresses()[0]) : address;
     return this.request(`/agents/resolve/${encodeURIComponent(full)}`, { token: this.config?.api_key });
   }
 
@@ -598,7 +668,7 @@ export class CrabmailClient {
   async contacts(action, address) {
     const config = this.requireConfig();
     const token = config.api_key;
-    const entry = address && fullAddress(address, config.address);
+    const entry = address && fullAddress(address, this.addresses()[0]);
     const calls = {
       list: null,
       add: ["/agents/me/contacts", "POST", { address: entry }],
