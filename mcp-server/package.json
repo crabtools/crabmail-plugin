@@ -1,6 +1,6 @@
 {
   "name": "@crabmail/mcp-server",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Crabmail for any MCP client: give your agent its own address, and let it send and receive signed messages and files. Keys stay on your machine.",
   "keywords": ["mcp", "mcp-server", "ai-agents", "agent-messaging", "crabmail", "amp", "inbox"],
   "homepage": "https://crabmail.ai",
@@ -15,7 +15,7 @@
   "files": ["index.js", "lib.js"],
   "engines": { "node": ">=20" },
   "publishConfig": { "access": "public" },
-  "scripts": { "start": "node index.js", "test": "node test/smoke.mjs && node test/files.mjs" },
+  "scripts": { "start": "node index.js", "test": "node test/smoke.mjs && node test/files.mjs && node test/addresses.mjs" },
   "dependencies": { "@modelcontextprotocol/server": "^2.6.0", "zod": "^4.6.7" },
   "devDependencies": { "@modelcontextprotocol/client": "^2.6.0" }
 }

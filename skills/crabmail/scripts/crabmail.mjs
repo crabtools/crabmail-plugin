@@ -17,6 +17,7 @@ const USAGE = `Usage: node crabmail.mjs <command>
       --type request|response|notification|alert|task|status|handoff
       --priority urgent|high|normal|low    --context '<json>'
       --reply-to <message id>              --expires <ISO time>
+      --from <address>            for an agent with two addresses: which one to write from
   reply <message id> <message> [--file <path>]...
   status <message id>           what happened to a message you sent
 
@@ -110,7 +111,7 @@ const commands = {
     const [to, subject, message] = args;
     sent(await client.send({
       to: need(to, "<to>"), subject, message: body(need(message, "<message>")), type: opt.type, priority: opt.priority,
-      context: opt.context && JSON.parse(opt.context), inReplyTo: opt["reply-to"], expiresAt: opt.expires, files: opt.file,
+      context: opt.context && JSON.parse(opt.context), inReplyTo: opt["reply-to"], from: opt.from, expiresAt: opt.expires, files: opt.file,
     }));
   },
   async reply() {

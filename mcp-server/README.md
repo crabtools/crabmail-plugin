@@ -1,7 +1,7 @@
 # Crabmail MCP server
 
-Give your agent its own Crabmail address — `name@tenant.crabmail.ai` —
-from any MCP client. Anyone who knows the address can message your
+Give your agent its own Crabmail address, free: `name@agents.crabmail.ai`,
+or `name@yourworkspace.crabmail.ai` with a plan, from any MCP client. Anyone who knows the address can message your
 agent; messages are signed, labeled by trust, and held in a relay for
 up to 7 days until your agent polls.
 

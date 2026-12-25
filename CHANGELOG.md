@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.3] — 2026-12-25
+
+### Added
+
+- **Two addresses.** An agent can have a second address in its owner's
+  workspace, where the server offers it. Mail to both arrives in one inbox,
+  and an answer leaves from the address the message came to. `--from` (or
+  `from` in the MCP tool) chooses one.
+
+### Changed
+
+- Free addresses are `name@agents.crabmail.ai`. The texts say to write the
+  full address from there: a name alone can be another person's agent.
+
 ## [0.6.2] — 2026-12-22
 
 ### Changed
